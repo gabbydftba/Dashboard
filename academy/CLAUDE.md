@@ -15,6 +15,7 @@ Real people sign in here with their Gmail. Their accounts and lesson history liv
 
 ## Getting around (the coach asked for this, keep it)
 - The bar at the bottom on phones (`#dock`) is on every page and starts with Home. Coach: Home, Players, Add, Schedule, More. Client: Home, Pay, Training.
+- Home lists every package (`packages()` in app.js), most recently seen first, with the lesson each player is on. She asked for all of them, not only the low ones, so keep it that way.
 - One green button per screen or form, for the main thing to do. On phones forms slide up from the bottom so it sits at the thumb.
 - Pages opened from Players or More have a link back at the top left. New pages go under More, not in the bar.
 

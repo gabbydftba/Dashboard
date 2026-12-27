@@ -120,7 +120,7 @@ function packages(){
   const a=S.players.filter(p=>p.total).sort((x,y)=>seen(y).localeCompare(seen(x))||x.name.localeCompare(y.name)),quiet=p=>!seen(p)||gap(seen(p),today())>30;
   const row=p=>`<div class="row pack"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><span class="stage ${left(p)<=1?'low':''}">${stage(p)}</span>${steps(p)}<small>${seen(p)?'Last seen '+nice(seen(p))+', '+ago(seen(p)):'No lessons yet'}</small></div>${left(p)<=1?`<button data-a="pack" data-id="${p.id}">Renew</button>`:''}</div>`;
   const i=a.findIndex(quiet);
-  return a.length?box('Packages<span class="n">'+a.length+'</span>',(i<0?a:a.slice(0,i)).map(row).join('')+(i<0?'':'<p class="split">Haven't seen in a while</p>'+a.slice(i).map(row).join(''))):'';
+  return a.length?box('Packages<span class="n">'+a.length+'</span>',(i<0?a:a.slice(0,i)).map(row).join('')+(i<0?'':'<p class="split">Haven\'t seen in a while</p>'+a.slice(i).map(row).join(''))):'';
 }
 function radar(p){
   const v=now(p),o=p.scores[0].v,pt=(i,r)=>{const a=-Math.PI/2+i*2*Math.PI/5;return[180+Math.cos(a)*r,150+Math.sin(a)*r]},poly=f=>SEGMENTS.map((_,i)=>pt(i,f(i)).map(n=>n.toFixed(1)).join()).join(' ');
