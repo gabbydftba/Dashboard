@@ -1,10 +1,12 @@
-const SEED={"lists": [{"id": "todo", "name": "💖 Today's to-do", "kind": "check", "items": []}, {"id": "money", "name": "💸 Things I want money for", "kind": "check", "items": []}, {"id": "manifest", "name": "✨ Manifestations", "kind": "post", "items": []}, {"id": "captions", "name": "💬 Captions and T-shirts", "kind": "post", "items": []}, {"id": "clothes", "name": "👗 Clothes I need", "kind": "check", "items": []}, {"id": "grocery", "name": "🛒 Grocery", "kind": "check", "items": []}]};
+const SEED={"lists": [{"id": "todo", "name": "Today's to-do", "kind": "check", "items": []}, {"id": "money", "name": "Things I want money for", "kind": "check", "items": []}, {"id": "manifest", "name": "Manifestations", "kind": "post", "items": []}, {"id": "captions", "name": "Captions and T-shirts", "kind": "post", "items": []}, {"id": "clothes", "name": "Clothes I need", "kind": "check", "items": []}, {"id": "grocery", "name": "Grocery", "kind": "check", "items": []}]};
 const KEY='gabby-p-dashboard',BLOG='gabbypoux',$=id=>document.getElementById(id);
 const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const k in props){if(k in e)e[k]=props[k];else e.setAttribute(k,props[k])}e.append(...kids);return e};
 const stamp=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 const today=()=>stamp(new Date());
 const copy=o=>JSON.parse(JSON.stringify(o));
 
+/* Earlier default names had emojis; show the clean ones */
+const OLD={"💖 Today's to-do":"Today's to-do","💸 Things I want money for":"Things I want money for","✨ Manifestations":"Manifestations","💬 Captions and T-shirts":"Captions and T-shirts","👗 Clothes I need":"Clothes I need","🛒 Grocery":"Grocery"};
 /* Amazon Music: turns a share link or embed code into Amazon's own player address */
 function amazon(v){
   if(typeof v!=='string')return '';
@@ -24,9 +26,8 @@ function clean(o){
   const seen=new Set(['tumblr']);
   return {day:String(o.day||today()),full:(Array.isArray(o.full)?o.full:[]).map(String).slice(-800),
     learn:Object.assign(Object.create(null),o.learn&&typeof o.learn==='object'?o.learn:{}),key:typeof o.key==='string'?o.key:'',still:o.still,music:amazon(o.music),
-    tx:+o.tx||0,ty:+o.ty||0,
     lists:o.lists.filter(l=>l&&Array.isArray(l.items)).map(l=>{let id=String(l.id||'');if(!id||seen.has(id))id='l'+Math.random().toString(36).slice(2,9);seen.add(id);
-      return {id,name:String(l.name||'My list').slice(0,60),kind:l.kind==='post'?'post':'check',items:items(l.items),x:+l.x||0,y:+l.y||0}})};
+      return {id,name:(OLD[l.name]||String(l.name||'My list')).slice(0,60),kind:l.kind==='post'?'post':'check',items:items(l.items)}})};
 }
 function read(){try{return clean(JSON.parse(localStorage.getItem(KEY)))}catch(e){return null}}
 let state=read()||clean(copy(SEED)),openId=null,toastTimer;
@@ -80,7 +81,7 @@ function insert(id,t,head){
 }
 function block(l,i){let n=1;if(!l.items[i].sub)while(l.items[i+n]&&l.items[i+n].sub)n++;return n}
 function capture(raw){
-  if(!state.lists.length)state.lists.push({id:'todo',name:"💖 Today's to-do",kind:'check',items:[],x:0,y:0});
+  if(!state.lists.length)state.lists.push({id:'todo',name:"Today's to-do",kind:'check',items:[]});
   const added=[];
   for(const line of raw.split(/\n+/).map(s=>s.trim()).filter(Boolean)){
     const s=sortThought(line);let parts=[s.text];
@@ -108,35 +109,23 @@ function toast(text,extra){
 
 /* Floating board */
 const cols=()=>innerWidth<640?1:innerWidth<1000?2:3;
-function floatWin(id,name,num,body,i,pos,open){
-  const tab=el('button',{className:'tab',textContent:name,'aria-label':'Open '+name});
-  const strip=el('div',{className:'strip'},tab,el('div',{className:'num',textContent:num}));
-  const win=el('article',{className:'win'},strip,body),slot=el('div',{className:'slot'},win);
-  const dur=10+(i*1.7)%5;win.style.setProperty('--d',dur+'s');win.style.animationDelay=-((performance.now()/1000+i*2.3)%dur)+'s';
-  const place=()=>{slot.style.transform=cols()===3&&(pos.x||pos.y)?`translate(${pos.x}px,${pos.y}px)`:''};place();
-  let moved=false;
-  win.onclick=e=>{if(moved){moved=false;return}if(e.target.closest('input'))return;open()};
-  win.onpointerdown=e=>{
-    moved=false;if(e.pointerType!=='mouse'||e.button||cols()<3||e.target.closest('input'))return;
-    const sx=e.clientX,sy=e.clientY,ox=pos.x,oy=pos.y,r=slot.getBoundingClientRect();
-    const mv=v=>{let dx=v.clientX-sx,dy=v.clientY-sy;if(!moved&&Math.hypot(dx,dy)<6)return;moved=true;
-      dx=Math.max(10-r.left,Math.min(innerWidth-20-r.right,dx));dy=Math.max(10-r.top-scrollY,dy);
-      document.querySelectorAll('.slot').forEach(s=>s.style.zIndex='');slot.style.zIndex=5;pos.x=ox+dx;pos.y=oy+dy;place()};
-    const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);if(moved){pos.done();setTimeout(()=>moved=false,50)}};
-    addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up);e.preventDefault();
-  };
-  return slot;
+const TONES=['pink','cream','black','cream','black','pink','black','pink','cream'];
+function floatWin(name,num,body,i,open){
+  const win=el('article',{className:'win '+TONES[i%9]},el('div',{className:'head'},el('button',{textContent:name,'aria-label':'Open '+name}),...(num?[el('div',{className:'num',textContent:num})]:[])),body);
+  win.style.animationDelay=-((performance.now()/1000+i*1.1)%7)+'s';
+  win.onclick=e=>{if(!e.target.closest('input'))open()};
+  return el('div',{className:'slot'},win);
 }
 function render(){
   rollover();
   const focus=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.k:null;
-  $('date').textContent=new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})+' 💖';
-  const n=cols(),stacks=Array.from({length:n},()=>({h:0,e:el('div',{className:'col'})}));
-  const put=(slot,h)=>{const s=stacks.reduce((a,b)=>b.h<a.h?b:a);s.h+=h+3;s.e.append(slot)};
+  $('date').textContent=new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+  const h=new Date().getHours();$('hello').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+', Gabby';
+  const n=cols(),cards=[];
   state.lists.forEach((l,i)=>{
     const body=el('div',{className:'body'}),done=l.items.filter(x=>x.done).length;
     if(l.id==='todo'&&l.items.length){const f=el('i');f.style.width=done/l.items.length*100+'%';body.append(el('div',{className:'bar'},f))}
-    const max=l.kind==='post'?2:n===1?4:l.id==='todo'?8:6;
+    const max=l.kind==='post'?2:n===1?5:8;
     l.items.slice(0,max).forEach((x,j)=>{
       if(l.kind==='post'){body.append(el('div',{className:'quote',textContent:x.t.length>140?x.t.slice(0,140)+'…':x.t}));return}
       const c=el('input',{type:'checkbox',checked:x.done,'aria-label':x.t});c.dataset.k=l.id+j;
@@ -144,18 +133,15 @@ function render(){
       body.append(el('div',{className:'line'+(x.sub?' sub':'')+(x.done?' off':'')},c,el('span',{textContent:x.t})));
     });
     if(l.items.length>max)body.append(el('p',{className:'more',textContent:'+ '+(l.items.length-max)+' more'}));
-    if(!l.items.length)body.append(el('p',{className:'none',textContent:l.id==='manifest'?'Tap to write your first manifestation ✨':'Nothing here yet. Tap to add.'}));
-    const s=streak(),num=l.kind==='post'?String(l.items.length):done+'/'+l.items.length+(l.id==='todo'&&s?' 🔥'+s:'');
-    const pos={x:l.x,y:l.y,done(){l.x=pos.x;l.y=pos.y;save();$('tidy').hidden=false}};
-    put(floatWin(l.id,l.name,num,body,i,pos,()=>openList(l.id)),Math.min(l.items.length,max)*(l.kind==='post'?2.4:1)+1);
+    if(!l.items.length)body.append(el('p',{className:'none',textContent:l.id==='manifest'?'Tap to write your first manifestation.':'Nothing here yet. Tap to add.'}));
+    const s=streak(),num=l.kind==='post'?String(l.items.length):done+'/'+l.items.length+(l.id==='todo'&&s?' · '+s+(s===1?' day':' days'):'');
+    cards.push(floatWin(l.name,num,body,i,()=>openList(l.id)));
   });
   const tb=el('div',{className:'body'}),pics=feeds.posts.items.filter(p=>p.img).slice(0,6);
   if(pics.length)tb.append(el('div',{className:'mosaic'},...pics.map(p=>el('img',{src:p.thumb,alt:'',loading:'lazy',draggable:false}))));
   else tb.append(el('p',{className:'none',textContent:feeds.posts.error?"Tumblr didn't load. Tap to try again.":feeds.posts.loaded?'No picture posts yet.':'Loading your Tumblr…'}));
-  const tp={x:state.tx,y:state.ty,done(){state.tx=tp.x;state.ty=tp.y;save();$('tidy').hidden=false}};
-  put(floatWin('tumblr','🖤 My Tumblr','',tb,state.lists.length,tp,()=>openTumblr('posts')),5);
-  $('board').replaceChildren(...stacks.map(s=>s.e));
-  $('tidy').hidden=n<3||!(state.tx||state.ty||state.lists.some(l=>l.x||l.y));
+  cards.push(floatWin('My Tumblr','',tb,state.lists.length,()=>openTumblr('posts')));
+  $('board').replaceChildren(...cards);
   if(focus){const f=document.querySelector(`[data-k="${CSS.escape(focus)}"]`);if(f)f.focus({preventScroll:true})}
 }
 
@@ -164,7 +150,7 @@ function show(title,...content){
   const d=$('dlg'),top=d.querySelector('.pane')?d.querySelector('.pane').scrollTop:0,same=d.open;
   const pane=el('div',{className:'pane'},...content);
   if($('toast').parentNode===d)$('dock').prepend($('toast'));
-  d.replaceChildren(el('div',{className:'strip'},title,el('button',{textContent:'Done',onclick:()=>d.close()})),pane);
+  d.replaceChildren(el('div',{className:'top'},title,el('button',{textContent:'Done',onclick:()=>d.close()})),pane);
   if(!same){d.tabIndex=-1;d.showModal();d.focus();document.body.classList.add('locked')}else pane.scrollTop=top;
   pane.querySelectorAll('.row textarea').forEach(grow);return pane;
 }
@@ -177,7 +163,7 @@ $('dlg').onclose=()=>{
 function openList(id,focusItem){
   const l=list(id);if(!l)return;openId=id;
   const redo=f=>{save();openList(id,f)};
-  const name=el('input',{type:'text',className:'tab',value:l.name,maxLength:60,'aria-label':'List name'});name.oninput=()=>{l.name=name.value;save()};
+  const name=el('input',{type:'text',value:l.name,maxLength:60,'aria-label':'List name'});name.oninput=()=>{l.name=name.value;save()};
   const inp=el('input',{type:'text',placeholder:id==='manifest'?'I am…':l.kind==='post'?'Write a new one':'Add to this list','aria-label':'Add to this list',maxLength:2000});
   const add=el('form',{className:'addrow'},inp,el('button',{className:'dark',textContent:l.kind==='post'?'Post':'Add'}));
   add.onsubmit=e=>{e.preventDefault();const t=inp.value.trim();if(!t){inp.focus();return}insert(id,t);redo('add')};
@@ -264,7 +250,7 @@ function openTumblr(kind){
     else if(!f.items.length)out.push(el('p',{textContent:'Nothing here yet.'}));
     else if(!f.end)out.push(el('button',{className:'dark',textContent:'Load more',onclick:()=>{load(kind);openTumblr(kind)}}));
   }
-  show(el('a',{className:'tab',href:'https://'+BLOG+'.tumblr.com/',target:'_blank',rel:'noopener',textContent:'🖤 '+BLOG}),...out);
+  show(el('a',{href:'https://'+BLOG+'.tumblr.com/',target:'_blank',rel:'noopener',textContent:BLOG}),...out);
 }
 
 function openSettings(){
@@ -277,7 +263,7 @@ function openSettings(){
     if(!o){msg.textContent="That code didn't work. Copy the whole code and try again.";return}
     if(!confirm('Replace the lists on this device with the ones in this code?'))return;
     o.key=state.key;state=o;save();$('dlg').close();toast('Your lists are loaded')}});
-  show(el('div',{className:'tab',textContent:'Move my lists'}),el('p',{textContent:'Get your code here, then paste it into this same box on your other device or website and load it. Keep the code private, because it holds everything in your lists.'}),el('label',{htmlFor:'code',textContent:'Your code'}),box,el('div',{className:'foot'},get,put),msg);
+  show(el('div',{textContent:'Move my lists'}),el('p',{textContent:'Get your code here, then paste it into this same box on your other device or website and load it. Keep the code private, because it holds everything in your lists.'}),el('label',{htmlFor:'code',textContent:'Your code'}),box,el('div',{className:'foot'},get,put),msg);
 }
 
 /* The player lives outside the board so music keeps going while lists change */
@@ -298,9 +284,8 @@ const T=$('thought');
 T.oninput=()=>grow(T);
 T.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('think').requestSubmit()}};
 $('think').onsubmit=e=>{e.preventDefault();const v=T.value.trim();if(!v){T.focus();return}T.value='';grow(T);capture(v)};
-$('newlist').onclick=()=>{const l={id:'l'+Date.now().toString(36),name:'New list',kind:'check',items:[],x:0,y:0};state.lists.unshift(l);save();openList(l.id,'name')};
+$('newlist').onclick=()=>{const l={id:'l'+Date.now().toString(36),name:'New list',kind:'check',items:[]};state.lists.unshift(l);save();openList(l.id,'name')};
 $('settings').onclick=openSettings;
-$('tidy').onclick=()=>{state.lists.forEach(l=>l.x=l.y=0);state.tx=state.ty=0;save();render()};
 if(typeof state.still!=='boolean')state.still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const motion=()=>{document.body.classList.toggle('still',state.still);$('motion').textContent=state.still?'Float':'Pause floating'};
 $('motion').onclick=()=>{state.still=!state.still;motion();save()};
