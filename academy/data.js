@@ -71,14 +71,67 @@ const TRAINING = [
   {t:'The 20-second reset',s:2,m:8,l:'All levels',need:'Nothing',d:['Turn away and relax your hands. Let the last point go.','Breathe in for 4 counts and out for 6.','Pick one plan for the next point, then step up. Run through it 8 times.']},
   {t:'Toss like a machine',s:0,m:10,l:'Beginner and up',need:'Ball, a coin or cone',d:['Put a target on the ground just in front of your lead foot.','Toss and let the ball drop. Aim to land it on the target 10 times.','Add your trophy position and repeat 10 more.']},
   {t:'Three wins journal',s:3,m:5,l:'All levels',need:'Notebook',d:['Write three things you did well today. Be specific.','Write one brave choice you made.','Read last week\'s page before your next match.']},
-  {t:'Ball tap challenge',s:4,m:5,l:'Orange ball',need:'Racquet, orange ball',d:['Bounce the ball up on your strings and count.','Flip the racquet between bounces when it gets easy.','Write down your best score and try to beat it tomorrow.']}
+  {t:'Ball tap challenge',s:4,m:5,l:'Orange ball',need:'Racquet, orange ball',d:['Bounce the ball up on your strings and count.','Flip the racquet between bounces when it gets easy.','Write down your best score and try to beat it tomorrow.']},
+  {t:'Slow-motion swings',s:0,m:8,l:'All levels',need:'Racquet, mirror or window',d:['Swing your forehand at quarter speed and freeze at contact. Check that it is out in front.','Do 10 forehands and 10 backhands, then 5 of each at half speed.','Finish with 5 at full speed, keeping the same shape.']},
+  {t:'Star recovery',s:1,m:10,l:'Beginner and up',need:'5 cones or shoes',d:['Put one cone in the middle and four around it, about 6 feet away.','Shuffle or cross over to a cone, touch it, and get back to the middle before the next one.','Go for 30 seconds, rest for 30. Do 6 rounds.']},
+  {t:'Match day plan',s:4,m:5,l:'Beginner and up',need:'Paper, pen',d:['Write one thing you do well and how you will use it today.','Write what you will do when you fall behind.','Pack water, snacks, a towel and a second racquet the night before.']},
+  {t:'Finish line serves',s:2,m:12,l:'Intermediate and up',need:'Court, 10 balls',d:['Imagine you are serving for the match. Do your full routine before every ball.','Get 3 in a row in the box to win the game. A miss starts the count again.','Play first to 3 games, switching sides each time.']}
+];
+
+/* USTA drills and tips. d is our own short note; the full drill is on the linked page.
+   s = segment, lv = the lesson plans it suits. */
+const TIP = 'https://www.usta.com/en/home/improve/tips-and-instruction/national/', HOME = 'https://www.usta.com/en/home/play/adult-tennis/tennis-at-home/';
+const DRILLS = [
+  {t:'Centipede',s:1,lv:['orange'],d:'Moving and coordination game for red and orange ball groups',u:TIP+'adaptive-tennis--the--centipede--drill.html'},
+  {t:'Self-rally forehand',s:0,lv:['orange','beginner'],d:'Racquet control and hand-eye work for a first forehand',u:TIP+'improve-your-tennis-game--self-rally-forehand.html'},
+  {t:'Instant rally backhand',s:0,lv:['orange','beginner'],d:'A self-rally way into the backhand',u:TIP+'instant-rally-backhand.html'},
+  {t:'Alternating self rally',s:0,lv:['orange','beginner'],d:'Feet and grip changes, switching forehand and backhand',u:TIP+'improve-your-tennis-game--alternating-self-rally.html'},
+  {t:'Find your contact point',s:0,lv:['beginner','intermediate'],d:'Spacing between the body and the ball',u:TIP+'find-your-optimal-contact-point.html'},
+  {t:'Ready, Rally and Recover',s:1,lv:['beginner','intermediate'],d:'Get back to home base after every shot',u:TIP+'improve-your-tennis-game--court-positioning.html'},
+  {t:'Single-leg balance',s:1,lv:['beginner','intermediate','advanced'],d:'Three balance activities for steadier contact',u:TIP+'tennis-techniques--single-leg-balance.html'},
+  {t:'Volley balance with a cup of water',s:1,lv:['beginner','intermediate'],d:'Quiet hands and body at the net',u:TIP+'tennis-troubleshooting--hold-a-cup-of-water-for-better-balance.html'},
+  {t:'10-minute warm-up',s:0,lv:['beginner','intermediate','advanced'],d:'Ten patterns, a minute each, before a match',u:TIP+'improve-your-tennis-game--the-10-minute-warm-up.html'},
+  {t:'Target practice',s:0,lv:['intermediate','advanced'],d:'Twenty minutes with a partner on depth',u:TIP+'improve-your-tennis-game--target-practice.html'},
+  {t:'Serve placement',s:0,lv:['beginner','intermediate','advanced'],d:'Activities for hitting your spots',u:TIP+'tennis-techniques--service-placement.html'},
+  {t:'Return game',s:0,lv:['intermediate','advanced'],d:'Three activities from a ready position',u:TIP+'tennis-techniques--the-return-game.html'},
+  {t:'Slice backhand',s:0,lv:['intermediate','advanced'],d:'Training activities for adding a slice',u:TIP+'tennis-techniques--hitting-the-slice-backhand.html'},
+  {t:'Approaching the net',s:0,lv:['intermediate','advanced'],d:'Three tactics for coming forward',u:TIP+'improve-your-tennis-game--approaching-the-net.html'},
+  {t:'Pressure serve drill',s:2,lv:['intermediate','advanced'],d:'Serving when it counts',u:TIP+'the-mental-game--pressure-serve-drill.html'},
+  {t:'Routines between points',s:2,lv:['intermediate','advanced'],d:'Building a repeatable reset',u:TIP+'green-light--yellow-light--routines-to-succeed-on-the-tennis-cou.html'},
+  {t:'Serve ritual',s:2,lv:['beginner','intermediate','advanced'],d:'A set routine before every serve',u:TIP+'improve-your-tennis-game--develop-a-serve-ritual.html'},
+  {t:'Smash Attack',s:3,lv:['intermediate','advanced'],d:'Baseline to volley to overhead, two or four players',u:TIP+'improve-your-tennis-game--smash-attack.html'},
+  {t:'No-bounce doubles',s:3,lv:['intermediate','advanced'],d:'Doubles game that rewards attacking the net',u:TIP+'fun-tennis-games--no-bounce-doubles.html'},
+  {t:'Dingles',s:3,lv:['beginner','intermediate','advanced'],d:'Four players, singles and doubles mixed together',u:TIP+'fun-tennis-games--dingles.html'},
+  {t:'Court ping pong',s:3,lv:['beginner','intermediate'],d:'Quick doubles game for moving and talking',u:TIP+'fun-tennis-games--ping-pong.html'},
+  {t:'Four square',s:3,lv:['orange','beginner'],d:'Court version for three to five players',u:TIP+'cardio-tennis-with-michael-harper--four-square.html'},
+  {t:'Basic ladder drills',s:1,lv:['orange','beginner'],d:'First agility ladder patterns',u:HOME+'cardio-tennis-with-michael-harper--basic-ladder-drills.html'},
+  {t:'Agility ladders',s:1,lv:['intermediate','advanced'],d:'Harder ladder patterns',u:HOME+'cardio-tennis-with-michael-harper--agility-ladder-exercises.html'}
+];
+/* full practice plan manuals, as PDFs */
+const MANUAL = 'https://www.usta.com/content/dam/usta/content-fragments/tennis-service-center/assets/pdfs/Net-Generation-Practice-Plan-';
+const MANUALS = [['Red ball','Red'],['Orange ball','Orange'],['Green ball','Green'],['Yellow ball','Yellow']].map(x=>({t:x[0],u:MANUAL+x[1]+'.pdf'}));
+
+/* links on the public Free training page */
+const LINKS = [
+  {t:'Dynamic warm-up',s:1,d:'Get loose before you play',by:'USTA',u:TIP+'dynamic-warm-up-and-flexibility-training.html'},
+  {t:'10-minute warm-up',s:0,d:'A quick hit before a match',by:'USTA',u:TIP+'improve-your-tennis-game--the-10-minute-warm-up.html'},
+  {t:'Forehands for beginners',s:0,d:'Learn it by rallying with yourself',by:'USTA',u:TIP+'instant-rally-forehand.html'},
+  {t:'Varying your serve',s:0,d:'Change speed, spot and spin',by:'USTA',u:TIP+'quick-tennis-tips--varying-your-serve.html'},
+  {t:'Jump rope drills',s:1,d:'Quickness and timing at home',by:'USTA',u:HOME+'cardio-tennis-with-michael-harper--jump-rope-drills.html'},
+  {t:'Three-ball drills',s:1,d:'Footwork with shoes and three balls',by:'USTA',u:HOME+'cardio-tennis-with-michael-harper--three-ball-drills.html'},
+  {t:'Visualize success',s:2,d:'Make a plan before you play it',by:'USTA',u:TIP+'the-mental-game--visualize-success--part-2-.html'},
+  {t:'Confidence and motivation',s:3,d:'A mental minute with Dr. Larry Lauer',by:'USTA',u:HOME+'mental-minute-with-larry-lauer--6-confidence---motivation.html'},
+  {t:'Goal setting',s:4,d:'Why goals help, and how to start',by:'USTA',u:HOME+'mental-minute-with-larry-lauer--1--goal-setting.html'},
+  {t:'Scoring tennis',s:4,d:'Points, games, sets and tiebreaks',by:'USTA',u:TIP+'tennis-scoring-rules.html'},
+  {t:'Sportsmanship',s:4,d:'How to compete the right way',by:'USTA',u:TIP+'tennis-sportsmanship.html'},
+  {t:'More tips and instruction',s:4,d:'The full USTA library',by:'USTA',u:'https://www.usta.com/en/home/improve/tips-and-instruction.html'}
 ];
 
 /* Invented people, shown until you start fresh. Days are counted back from today. */
 const SAMPLES = [
-  {name:'Mia Torres',age:7,track:'orange',contact:'Elena (mom)',weeks:14,total:10,used:8,slot:[0,'16:00',45,'Court 2'],from:[1,2,1,2,1],to:[2,3,2,4,2],goals:[['Rally 10 balls in a row',0],['Remember ready position',1]],work:['Ball tap challenge, 5 minutes a day'],note:'Hit a new rally record of 7. Great energy after misses.',sent:33},
-  {name:'Jordan Blake',age:34,track:'beginner',contact:'',weeks:9,total:8,used:3,slot:[1,'18:00',60,'Court 1'],from:[1,1,2,1,2],to:[2,2,2,2,3],goals:[['Get 5 of 10 serves in',0],['Play a full game',0]],work:['Toss practice, 10 a day'],note:'Contact point is moving out front. Keep the split step going.',sent:12},
-  {name:'Priya Shah',age:15,track:'intermediate',contact:'Anil (dad)',weeks:20,total:12,used:11,slot:[0,'17:00',60,'Court 1'],from:[3,2,2,2,3],to:[3,3,3,3,4],goals:[['Trust the spin second serve in matches',0],['Win a set from behind',1]],work:['Second serves, 30 balls twice a week'],note:'Only two double faults in the pressure games.',sent:31},
-  {name:'Marcus Lee',age:17,track:'advanced',contact:'Denise (mom)',weeks:25,total:20,used:9,slot:[2,'16:30',90,'Court 3'],from:[4,3,2,3,3],to:[4,4,3,4,4],goals:[['Backhand down the line on the run',0],['Use the full routine in every tiebreak',0]],work:['Film 10 backhands','Match log after each tournament'],note:'Backhand project is holding up on fed balls. Take it live next week.',sent:8},
-  {name:'Sofia Reyes',age:41,track:'intermediate',contact:'',weeks:16,total:10,used:5,slot:[3,'09:00',60,'Court 2'],from:[3,2,3,2,2],to:[3,3,3,3,3],goals:[['Come to the net three times a set',0]],work:['Wall volleys, 50 each side'],note:'Approach footwork is much smoother.',sent:20}
+  {name:'Mia Torres',age:7,track:'orange',contact:'Elena (mom)',weeks:14,total:10,used:8,slot:[0,'16:00',45,'Court 2'],from:[1,2,1,2,1],to:[2,3,2,4,2],goals:[['Rally 10 balls in a row',0],['Remember ready position',1]],work:['Ball tap challenge, 5 minutes a day'],note:'Hit a new rally record of 7. Great energy after misses.',sent:33,rate:{utr:'1.20'},update:['You reset so well after misses today. Keep using that big breath!',3]},
+  {name:'Jordan Blake',age:34,track:'beginner',contact:'',weeks:9,total:8,used:3,slot:[1,'18:00',60,'Court 1'],from:[1,1,2,1,2],to:[2,2,2,2,3],goals:[['Get 5 of 10 serves in',0],['Play a full game',0]],work:['Toss practice, 10 a day'],note:'Contact point is moving out front. Keep the split step going.',sent:12,rate:{alta:'C5',ntrp:'2.5',ntrpType:'S'},update:['Toss is getting steadier. Ten a day is paying off.',0]},
+  {name:'Priya Shah',age:15,track:'intermediate',contact:'Anil (dad)',weeks:20,total:12,used:11,slot:[0,'17:00',60,'Court 1'],from:[3,2,2,2,3],to:[3,3,3,3,4],goals:[['Trust the spin second serve in matches',0],['Win a set from behind',1]],work:['Second serves, 30 balls twice a week'],note:'Only two double faults in the pressure games.',sent:31,rate:{utr:'4.35'},update:['Second serve held up under pressure. Trust it this weekend.',2]},
+  {name:'Marcus Lee',age:17,track:'advanced',contact:'Denise (mom)',weeks:25,total:20,used:9,slot:[2,'16:30',90,'Court 3'],from:[4,3,2,3,3],to:[4,4,3,4,4],goals:[['Backhand down the line on the run',0],['Use the full routine in every tiebreak',0]],work:['Film 10 backhands','Match log after each tournament'],note:'Backhand project is holding up on fed balls. Take it live next week.',sent:8,rate:{utr:'8.10'},update:['Backhand project is ready for live points next week.',0]},
+  {name:'Sofia Reyes',age:41,track:'intermediate',contact:'',weeks:16,total:10,used:5,slot:[3,'09:00',60,'Court 2'],from:[3,2,3,2,2],to:[3,3,3,3,3],goals:[['Come to the net three times a set',0]],work:['Wall volleys, 50 each side'],note:'Approach footwork is much smoother.',sent:20,rate:{alta:'B3',ntrp:'3.5',ntrpType:'C'},update:['Great feet on the approach. Let\'s add the first volley.',1]}
 ];
