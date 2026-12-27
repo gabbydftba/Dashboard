@@ -1,12 +1,11 @@
 'use strict';
 /* Grass-court tennis on the home page. Court coordinates: u = left to right (-1 to 1), v = far to near (0 to 1). */
 function tennis(root){
-  let cx;const cv=root.querySelector('canvas'),out=root.querySelector('[data-score]'),msg=root.querySelector('[data-msg]'),KEY='academy-rally';
+  let cx;const cv=root.querySelector('canvas'),out=root.querySelector('[data-score]'),msg=root.querySelector('[data-msg]');
   cx=cv.getContext('2d');
   let W=0,H=0,best=0,run=false,over=true,me=0,ai=0,rally=0,mx=0,tx=0,ax=0,aim=0,last=0,keys={},b,bg;
   /* one swing each: t is seconds since the wind-up began, or -1 at rest; s is the side the ball is on */
   const mySwing={t:-1,s:1},aiSwing={t:-1,s:1};
-  try{best=+localStorage.getItem(KEY)||0}catch(e){}
   const PW=.24,WIN=7;
   const show=()=>{out.textContent='You '+me+'  Coach '+ai+'  Rally '+rally+'  Best '+best};
   const serve=dir=>{b={u:0,v:dir>0?.04:.96,du:0,dir,sp:.72};b.du=(Math.random()-.5)*1.1*b.sp;rally=0;aim=(Math.random()-.5)*.2;show()};
@@ -72,17 +71,20 @@ function tennis(root){
     const mine=b.dir>0,w=mine?mySwing:aiSwing,left=(mine?1-b.v:b.v)/b.sp;
     if(left<=.3&&w.t<0){w.t=.3-left;w.s=b.u+b.du*left>=(mine?mx:ax)?1:-1}
     for(const x of[mySwing,aiSwing])if(x.t>=0){x.t+=dt;if(x.t>.7)x.t=-1}
-    const hit=(x)=>{const o=(b.u-x)/PW;if(Math.abs(o)>1.12)return false;b.dir*=-1;b.sp=Math.min(1.5,b.sp*1.045);b.du=(Math.max(-.86,Math.min(.86,b.u*.35+o*.6+(Math.random()-.5)*.35))-b.u)*b.sp;rally++;if(rally>best){best=rally;try{localStorage.setItem(KEY,best)}catch(e){}}aim=(Math.random()-.5)*(.34+Math.min(.5,rally*.035));show();return true};
+    const hit=(x)=>{const o=(b.u-x)/PW;if(Math.abs(o)>1.12)return false;b.dir*=-1;b.sp=Math.min(1.5,b.sp*1.045);b.du=(Math.max(-.86,Math.min(.86,b.u*.35+o*.6+(Math.random()-.5)*.35))-b.u)*b.sp;rally++;if(rally>best)best=rallyaim=(Math.random()-.5)*(.34+Math.min(.5,rally*.035));show();return true};
     if(b.dir>0&&b.v>=1){b.v=1;if(!hit(mx))point(false)}else if(b.dir<0&&b.v<=0){b.v=0;if(!hit(ax))point(true)}
   }
   function loop(t){if(!run||!cv.isConnected)return;const dt=Math.min(.033,(t-last)/1000);last=t;step(dt);draw();if(run)requestAnimationFrame(loop)}
-  function go(){if(run)return;if(over){me=ai=0;over=false;serve(1)}run=true;msg.hidden=true;last=performance.now();requestAnimationFrame(loop)}
+  function go(){if(run)return;if(over){me=ai=0;over=false;serve(1)}run=true;from=scrollY;msg.hidden=true;last=performance.now();requestAnimationFrame(loop)}
   function pause(){if(!run)return;run=false;msg.textContent='Paused. Tap to keep playing';msg.hidden=false}
+  /* scrolling away ends the game and clears everything */
+  function reset(){if(over&&!me&&!ai&&!best)return;run=false;over=true;b=null;me=ai=rally=best=0;mx=tx=ax=0;mySwing.t=aiSwing.t=-1;msg.textContent='Tap to play, slide to swing';msg.hidden=false;show();draw()}
+  let from=0;const scrolled=()=>{if(!cv.isConnected)return removeEventListener('scroll',scrolled);if(Math.abs(scrollY-from)>24)reset()};addEventListener('scroll',scrolled,{passive:true});
   const move=e=>{const r=cv.getBoundingClientRect();tx=(e.clientX-r.left-r.width/2)/(r.width*.43)};
   cv.addEventListener('pointerdown',e=>{move(e);go();cv.classList.add('tap');cv.focus({preventScroll:true})});cv.addEventListener('pointermove',move);
   cv.addEventListener('keydown',e=>{cv.classList.remove('tap');if(e.key.startsWith('Arrow')&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){keys[e.key]=true;e.preventDefault()}else if(e.key===' '||e.key==='Enter'){e.preventDefault();run?pause():go()}});
   cv.addEventListener('keyup',e=>{keys[e.key]=false});cv.addEventListener('blur',()=>{keys={}});
   const hide=()=>{if(!cv.isConnected)return document.removeEventListener('visibilitychange',hide);if(document.hidden)pause()};document.addEventListener('visibilitychange',hide);
-  new IntersectionObserver(a=>{if(!a[a.length-1].isIntersecting)pause()},{threshold:.15}).observe(cv);new ResizeObserver(size).observe(cv);
+  new IntersectionObserver(a=>{if(!a[a.length-1].isIntersecting)reset()},{threshold:.15}).observe(cv);new ResizeObserver(size).observe(cv);
   show();size();
 }
