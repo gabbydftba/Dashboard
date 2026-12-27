@@ -1,4 +1,4 @@
-const SEED={"lists": [{"id": "todo", "name": "Today's to-do", "kind": "check", "items": []}, {"id": "money", "name": "Things I want money for", "kind": "check", "items": []}, {"id": "manifest", "name": "Manifestations", "kind": "post", "items": []}, {"id": "captions", "name": "Captions and T-shirts", "kind": "post", "items": []}, {"id": "clothes", "name": "Clothes I need", "kind": "check", "items": []}, {"id": "grocery", "name": "Grocery", "kind": "check", "items": []}]};
+const SEED={"lists": [{"id": "todo", "name": "Today's to-do", "kind": "check", "items": [{"t": "📓 Journaling", "done": false, "sub": false}, {"t": "🎵 Post a video to TikTok", "done": false, "sub": false}, {"t": "📸 Post a video to Instagram", "done": false, "sub": false}, {"t": "▶️ Post a video to YouTube", "done": false, "sub": false}, {"t": "👍 Post a video to Facebook", "done": false, "sub": false}, {"t": "💧 Drink water", "done": false, "sub": false}]}, {"id": "money", "name": "Things I want money for", "kind": "check", "items": [{"t": "Nice car, paid off in my name", "done": false, "sub": false}, {"t": "Audi", "done": false, "sub": true}, {"t": "AMG or Porsche, with a $10k fund for repairs and oil changes", "done": false, "sub": true}, {"t": "Mercedes", "done": false, "sub": true}, {"t": "Trips out of town", "done": false, "sub": false}, {"t": "Iceland", "done": false, "sub": true}, {"t": "Jamaica", "done": false, "sub": true}, {"t": "Nice dinners", "done": false, "sub": false}, {"t": "New bed", "done": false, "sub": false}, {"t": "Fix my old car", "done": false, "sub": false}, {"t": "Art assets", "done": false, "sub": false}, {"t": "NFT", "done": false, "sub": true}, {"t": "New tires for my car and detailing", "done": false, "sub": false}, {"t": "Bidding on and winning academies gov bids", "done": false, "sub": false}]}, {"id": "manifest", "name": "Manifestations", "kind": "post", "items": []}, {"id": "captions", "name": "Captions and T-shirts", "kind": "post", "items": [{"t": "If I have to bring it up sorry it means nothing to me.", "done": false, "sub": false}, {"t": "People will really test your patience then blame you for not loving them unconditionally", "done": false, "sub": false}]}, {"id": "clothes", "name": "Clothes I need", "kind": "check", "items": [{"t": "Long sleeve", "done": false, "sub": false}, {"t": "Mesh bra", "done": false, "sub": false}, {"t": "Stores", "done": false, "sub": false}, {"t": "TJ Maxx", "done": false, "sub": true}, {"t": "Cotton On", "done": false, "sub": true}, {"t": "Old Navy", "done": false, "sub": true}, {"t": "The vibe", "done": false, "sub": false}, {"t": "More shimmer", "done": false, "sub": true}, {"t": "More sequins", "done": false, "sub": true}, {"t": "More silver", "done": false, "sub": true}]}, {"id": "grocery", "name": "Grocery", "kind": "check", "items": [{"t": "Soap for bathrooms and kitchen", "done": false, "sub": false}, {"t": "Grapes", "done": false, "sub": false}, {"t": "Apples", "done": false, "sub": false}, {"t": "Oranges", "done": false, "sub": false}, {"t": "Juice", "done": false, "sub": false}]}]};
 const KEY='gabby-p-dashboard',BLOG='gabbypoux',$=id=>document.getElementById(id);
 const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const k in props){if(k in e)e[k]=props[k];else e.setAttribute(k,props[k])}e.append(...kids);return e};
 const stamp=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
@@ -25,13 +25,15 @@ function clean(o){
   if(!Array.isArray(o.lists))return null;
   const seen=new Set(['tumblr']);
   return {day:String(o.day||today()),full:(Array.isArray(o.full)?o.full:[]).map(String).slice(-800),
-    learn:Object.assign(Object.create(null),o.learn&&typeof o.learn==='object'?o.learn:{}),key:typeof o.key==='string'?o.key:'',still:o.still,music:amazon(o.music),
+    learn:Object.assign(Object.create(null),o.learn&&typeof o.learn==='object'?o.learn:{}),key:typeof o.key==='string'?o.key:'',still:o.still,seeded:!!o.seeded,music:amazon(o.music),
     lists:o.lists.filter(l=>l&&Array.isArray(l.items)).map(l=>{let id=String(l.id||'');if(!id||seen.has(id))id='l'+Math.random().toString(36).slice(2,9);seen.add(id);
       return {id,name:(OLD[l.name]||String(l.name||'My list')).slice(0,60),kind:l.kind==='post'?'post':'check',items:items(l.items)}})};
 }
 function read(){try{return clean(JSON.parse(localStorage.getItem(KEY)))}catch(e){return null}}
 let state=read()||clean(copy(SEED)),openId=null,toastTimer;
 const list=id=>state.lists.find(l=>l.id===id);
+/* One time only: fill lists that are still empty with Gabby's starter items */
+if(!state.seeded){for(const s of clean(copy(SEED)).lists){const l=list(s.id);if(l&&!l.items.length)l.items=s.items}state.seeded=true;save()}
 function save(){
   const l=list('todo');state.full=state.full.filter(d=>d!==state.day);
   if(l&&l.items.length&&l.items.every(x=>x.done))state.full.push(state.day);
@@ -262,7 +264,7 @@ function openSettings(){
     let o=null;try{o=clean(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(box.value.trim()),c=>c.charCodeAt(0)))))}catch(e){}
     if(!o){msg.textContent="That code didn't work. Copy the whole code and try again.";return}
     if(!confirm('Replace the lists on this device with the ones in this code?'))return;
-    o.key=state.key;state=o;save();$('dlg').close();toast('Your lists are loaded')}});
+    o.key=state.key;o.seeded=true;state=o;save();$('dlg').close();toast('Your lists are loaded')}});
   show(el('div',{textContent:'Move my lists'}),el('p',{textContent:'Get your code here, then paste it into this same box on your other device or website and load it. Keep the code private, because it holds everything in your lists.'}),el('label',{htmlFor:'code',textContent:'Your code'}),box,el('div',{className:'foot'},get,put),msg);
 }
 
