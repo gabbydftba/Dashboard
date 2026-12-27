@@ -111,6 +111,45 @@ with sync_playwright() as pw:
     c=ctx(b,js=lambda t:t.replace('const V=1,STEPS={','const V=2,STEPS={2:p=>({...p,contact:(p.contact||"")+"!"}),'));p=page(c)
     p.evaluate("d=>localStorage.setItem('fakeDB',d)",json.dumps({'meta':{'app':{'v':1,'since':''}},'players':{'aa1':{**{k:v for k,v in OLD['players'][0].items() if k!='id'},'emails':['mom@example.com']}}}))
     p.goto(URL+'#overview');p.wait_for_timeout(100);login(p,COACH);d=db(p);ok('data upgrade keeps accounts',d['meta']['app']['v']==2 and d['players']['aa1']['contact']=='Rosa (mom)!' and d['players']['aa1']['emails']==['mom@example.com'] and 'before-v2' in d['backups'],d);c.close()
+    # another coach: asks, gets approved, and lives in a separate space
+    import io,openpyxl
+    SAM={'uid':'u2','email':'Sam@example.com','displayName':'Sam Coach'};PAT={'uid':'u3','email':'pat@example.com','displayName':'Pat Rowe'}
+    c=ctx(b);p=page(c);p.evaluate("d=>localStorage.setItem('fakeDB',d)",json.dumps({'meta':{'app':{'v':1,'since':''}},'players':{'aa1':{**{k:v for k,v in OLD['players'][0].items() if k!='id'},'emails':['mom@example.com']}}}))
+    p.goto(URL+'#overview');p.wait_for_timeout(100);login(p,COACH);p.on('dialog',lambda x:x.accept())
+    s=page(c,'#coach');login(s,SAM);ok('coach link opens the coach form','Set up your coach account' in txt(s),txt(s));shot(s,'30-coach-form');s.click('[data-a=isplayer]');ok('can switch to player','Who takes lessons?' in txt(s));s.click('[data-a=iscoach]')
+    s.fill('[name=name]','Sam Coach');s.click('#apply button');s.wait_for_timeout(500);ok('coach waits for approval','will approve' in txt(s) and db(p)['coaches']['u2']=={'email':'sam@example.com','name':'Sam Coach','date':db(p)['coaches']['u2']['date'],'ok':False},txt(s));shot(s,'31-coach-wait')
+    fs="async([k,...a])=>{const f=await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js');try{const q=k==='list'?f.collection({},...a):f.doc({},...a);if(k==='on')await f.updateDoc(q,{ok:true});else if(k==='put')await f.setDoc(q,{name:'x'});else{const r=await f.getDoc(q);return r.docs?r.docs.length:'got'}return'done'}catch(e){return e.code||String(e)}}"
+    no=lambda g,*a:g.evaluate(fs,list(a))=='permission-denied'
+    ok('nobody approves themselves',no(s,'on','coaches','u2'));ok('waiting coach has no space yet',no(s,'put','coaches','u2','players','x1'))
+    p.wait_for_timeout(200);ok('head coach is asked','wants a coach account' in txt(p) and 'sam@example.com' in txt(p));shot(p,'32-approve');p.click('[data-a=coachok]');s.wait_for_timeout(700)
+    ok('approved coach gets an empty dashboard','Start here' in txt(s) and 'Mia' not in txt(s) and 'coach' in txt(s).lower(),txt(s));shot(s,'33-new-coach')
+    ok("new coach can't open the head coach's clients",no(s,'list','players') and no(s,'one','players','aa1') and no(s,'list','backups') and no(s,'one','meta','app') and no(s,'list','coaches'))
+    # clients from an Excel file
+    wb=openpyxl.Workbook();w=wb.active;w.append(['Spring list']);w.append(['Client Name','Gmail','Parent','Age','Level','Lesson type','Package','Used','Day','Time','Phone','Lesson 1','Lesson 2'])
+    w.append(['Lena Ortiz','pat@example.com','Pat (mom)',11,'Beginner','Private',5,2,'Tuesday','5:00 PM','404-555-0100',dt.date.today()-dt.timedelta(20),dt.date.today()-dt.timedelta(13)]);w.append(['omar & june','','','','Advanced','Semi-private','5 pack',0,'Mon & Wed',dt.time(18,30),'',None,None]);w.append(['Total','','','','','',10])
+    o=io.BytesIO();wb.save(o);s.goto(URL+'#add');s.wait_for_timeout(200);shot(s,'34-add')
+    s.set_input_files('#cfile',{'name':'my list.xlsx','mimeType':'application/octet-stream','buffer':o.getvalue()});s.wait_for_timeout(500);t=txt(s);ok('Excel file is read','2 names' in t and '2 of 5 used' in t and 'Tuesdays 5 pm' in t and '2 past lessons' in t and 'Phone' in t and 'Mondays 6:30 pm' in t,t);shot(s,'35-check')
+    ok('nothing saved before the check',not db(p).get('coaches/u2/players'));s.click('#addall');s.wait_for_timeout(500);d={x['name']:x for x in db(p)['coaches/u2/players'].values()}
+    ok('clients saved in their own space',sorted(d)==['Lena Ortiz','Omar and June'] and d['Lena Ortiz']['total']==5 and d['Lena Ortiz']['used']==2 and d['Lena Ortiz']['emails']==['pat@example.com'] and d['Lena Ortiz']['track']=='beginner' and len(d['Lena Ortiz']['log'])==2 and d['Omar and June']['kind']=='semi' and len(d['Omar and June']['slots'])==2,d);ok("head coach's list is untouched",list(db(p)['players'])==['aa1'] and 'Lena' not in txt(p));shot(s,'36-players')
+    ok("head coach isn't let into another coach's clients",no(p,'list','coaches','u2','players') and no(p,'one','coaches','u2','meta','app'))
+    # a calendar file
+    D=lambda n,h='T170000':(dt.date.today()+dt.timedelta(n)).strftime('%Y%m%d')+h
+    ev=lambda *l:'BEGIN:VEVENT\r\n'+'\r\n'.join(l)+'\r\nEND:VEVENT\r\n'
+    cal='BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'+ev('UID:1','SUMMARY:Tennis lesson with Ivy Chen','DTSTART;TZID="America/New_York":'+D(-21),'DTEND;TZID="America/New_York":'+D(-21,'T180000'),'RRULE:FREQ=WEEKLY','EXDATE;TZID=America/New_York:'+D(-14),'LOCATION:Court 4\\, Park','BEGIN:VALARM','SUMMARY:nope','END:VALARM')+ev('UID:2','SUMMARY:Lena Ort','\tiz 3/5','DTSTART:'+D(3),'DURATION:PT1H30M')+ev('UID:3','SUMMARY:Dentist','DTSTART:'+D(4),'DTEND:'+D(4,'T180000'))+ev('UID:4','SUMMARY:Rent','DTSTART;VALUE=DATE:'+D(5,''))+'END:VCALENDAR'
+    s.goto(URL+'#add');s.wait_for_timeout(150);s.set_input_files('#cfile',{'name':'cal.ics','mimeType':'text/calendar','buffer':cal.encode()});s.wait_for_timeout(300);t=txt(s);v=s.eval_on_selector_all('.imp','e=>e.map(x=>[x.querySelector(".main input").value,x.querySelector("[type=checkbox]").checked])')
+    ok('calendar names found, others left out',v==[['Ivy Chen',True],['Lena Ortiz',True],['Dentist',False]],v);ok('knows who is already here','Already here' in t and 'Probably not clients' in t);shot(s,'37-calendar');s.click('#addall');s.wait_for_timeout(500);d={x['name']:x for x in db(p)['coaches/u2/players'].values()};I=d.get('Ivy Chen',{})
+    ok('weekly lessons and history come in',sorted(d)==['Ivy Chen','Lena Ortiz','Omar and June'] and len(I['log'])==2 and len(I['slots'])==1 and I['slots'][0]['court']=='Court 4' and d['Lena Ortiz']['extra'][0]['mins']==90 and d['Lena Ortiz']['used']==2,d)
+    s.click('[data-a=undo]');s.wait_for_timeout(300);ok('upload can be undone',len(db(p)['coaches/u2/players'])==2)
+    # pasted names
+    s.goto(URL+'#add');s.wait_for_timeout(150);s.fill('#cpaste','Nia Cole\nBo Park, bo@example.com');s.click('[data-a=readpaste]');s.wait_for_timeout(200);ok('pasted names are read','2 names' in txt(s) and 'bo@example.com' in txt(s));s.click('[data-a=notnow]');ok('can start over','Choose a file' in txt(s))
+    # that coach's own clients
+    s.goto(URL+'#more');s.wait_for_timeout(200);shot(s,'38-more');ok('no coach list for other coaches','Other coaches' not in txt(s))
+    c2=ctx(b);g=page(c2,'');g.evaluate("d=>localStorage.setItem('fakeDB',d)",p.evaluate('localStorage.fakeDB'));g.goto(URL+'#with-u2');g.reload();g.wait_for_timeout(300);login(g,PAT);g.wait_for_timeout(400);ok("coach's link opens their client's page",'Hi, Lena' in txt(g),txt(g));shot(g,'39-their-client')
+    g.goto(URL+'#pricing');g.wait_for_timeout(300);ok("their prices, not the head coach's",'$80' not in txt(g) and 'Ask Sam Coach' in txt(g),txt(g));g.goto(URL+'#me');g.wait_for_timeout(200);g.click('[data-a=ask]');g.click('dialog .go');g.wait_for_timeout(300);ok('their notes go to them',len(db(g).get('coaches/u2/requests',{}))==1 and not db(g).get('requests'))
+    g.evaluate("localStorage.removeItem('academy-with')");g.goto(URL);g.reload();g.wait_for_timeout(500);ok('remembered without the link','Hi, Lena' in txt(g),txt(g));ok("client can't list that coach's clients",no(g,'list','coaches','u2','players') and no(g,'list','players'));c2.close()
+    # turn off, turn on
+    p.goto(URL+'#coaches');p.wait_for_timeout(200);shot(p,'40-coaches');p.click('[data-a=coachoff]');s.wait_for_timeout(600);ok('turned off coach is locked out','coach account is off' in txt(s) and no(s,'list','coaches','u2','players'),txt(s));p.wait_for_timeout(200);p.click('[data-a=coachok]');s.wait_for_timeout(600);ok('and comes back with everything','Lena' in txt(s) or len(db(p)['coaches/u2/players'])==2,txt(s))
+    s.goto(URL+'#overview');s.reload();s.wait_for_timeout(600);ok('their own daily backup',any('Lena' in x['text'] for x in db(p).get('coaches/u2/backups',{}).values()) and 'Lena Ortiz' in txt(s));p.goto(URL+'#more');p.wait_for_timeout(200);shot(p,'41-head-more');c.close()
     # logins off: the site still works in one browser
     c=ctx(b,False);p=page(c,'#overview');ok('works with logins off','sample players' in txt(p) and 'Sign out' not in txt(p));c.close()
     c=ctx(b,phone=False);p=page(c,'#overview',COACH);p.wait_for_timeout(300);ok('computer has the bar on top',p.is_visible('.tabs') and not p.is_visible('#dock'))

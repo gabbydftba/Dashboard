@@ -10,27 +10,46 @@ service cloud.firestore {
     function email() { return request.auth.token.email.lower(); }
     // The head coach. Always works, whatever happens to the data.
     function coach() { return signedIn() && email() == 'COACH_EMAIL'; }
+    // Another coach, in their own space only, and only while the head coach has them turned on.
+    function owns(cid) { return signedIn() && request.auth.uid == cid && isOpen(cid); }
+    function isOpen(cid) { return get(/databases/$(database)/documents/coaches/$(cid)).data.ok == true; }
     function connected(player) { return signedIn() && email() in player.data.emails; }
 
-    // A client sees only the players their Gmail is connected to, and can change only the practice days.
-    match /players/{id} {
-      allow read: if coach() || connected(resource);
-      allow create, delete: if coach();
-      allow update: if coach() || (connected(resource)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['practice'])
+    // What a client may change: add or remove one practice day.
+    function practiceOnly() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['practice'])
         && request.resource.data.practice is list
         && request.resource.data.practice.size() <= resource.data.practice.size() + 1
-        && request.resource.data.practice.size() <= 5000);
+        && request.resource.data.practice.size() <= 5000;
     }
-    match /requests/{id} {
-      allow read: if coach() || (signedIn() && resource.data.email == email());
-      allow create: if coach() || (signedIn()
+    function goodRequest() {
+      return signedIn()
         && request.resource.data.keys().hasOnly(['pid', 'date', 'msg', 'email', 'pay'])
         && request.resource.data.email == email()
         && request.resource.data.date is string && request.resource.data.date.size() == 10
         && request.resource.data.msg is string && request.resource.data.msg.size() <= 500
         && request.resource.data.get('pay', 'one') in ['one', 'pack']
-        && request.resource.data.pid is string
+        && request.resource.data.pid is string;
+    }
+    function goodSignup(uid) {
+      return signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'player', 'date'])
+        && request.resource.data.email == email()
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && request.resource.data.player is string && request.resource.data.player.size() <= 80
+        && request.resource.data.date is string && request.resource.data.date.size() == 10;
+    }
+
+    // ---------- the head coach's space ----------
+    // A client sees only the players their Gmail is connected to, and can change only the practice days.
+    match /players/{id} {
+      allow read: if coach() || connected(resource);
+      allow create, delete: if coach();
+      allow update: if coach() || (connected(resource) && practiceOnly());
+    }
+    match /requests/{id} {
+      allow read: if coach() || (signedIn() && resource.data.email == email());
+      allow create: if coach() || (goodRequest()
         && connected(get(/databases/$(database)/documents/players/$(request.resource.data.pid))));
       allow update, delete: if coach();
     }
@@ -38,12 +57,7 @@ service cloud.firestore {
     match /signups/{uid} {
       allow get: if coach() || (signedIn() && request.auth.uid == uid);
       allow list, delete: if coach();
-      allow create, update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['email', 'name', 'player', 'date'])
-        && request.resource.data.email == email()
-        && request.resource.data.name is string && request.resource.data.name.size() <= 80
-        && request.resource.data.player is string && request.resource.data.player.size() <= 80
-        && request.resource.data.date is string && request.resource.data.date.size() == 10;
+      allow create, update: if goodSignup(uid);
     }
     // Prices are public. Where to send money is for signed-in people only.
     match /site/{id} {
@@ -52,6 +66,53 @@ service cloud.firestore {
     }
     match /meta/{id} { allow read, write: if coach(); }
     match /backups/{id} { allow read, write: if coach(); }
+
+    // ---------- other coaches ----------
+    // Which coach's link someone came in by. Only they can see it.
+    match /people/{uid} {
+      allow get, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['coach'])
+        && request.resource.data.coach is string && request.resource.data.coach.size() <= 60;
+    }
+    // Anyone may ask for a coach account. Only the head coach can turn it on. No client data here.
+    match /coaches/{cid} {
+      allow get: if coach() || (signedIn() && request.auth.uid == cid);
+      allow list: if coach();
+      allow create: if signedIn() && request.auth.uid == cid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'date', 'ok'])
+        && request.resource.data.ok == false
+        && request.resource.data.email == email()
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && request.resource.data.date is string && request.resource.data.date.size() == 10;
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ok', 'off']);
+      allow delete: if coach() || (signedIn() && request.auth.uid == cid
+        && resource.data.ok == false && !('off' in resource.data));
+
+      // The same six lists, private to that coach. The head coach is not let in.
+      match /players/{id} {
+        allow read: if owns(cid) || connected(resource);
+        allow create, delete: if owns(cid);
+        allow update: if owns(cid) || (connected(resource) && practiceOnly());
+      }
+      match /requests/{id} {
+        allow read: if owns(cid) || (signedIn() && resource.data.email == email());
+        allow create: if owns(cid) || (goodRequest()
+          && connected(get(/databases/$(database)/documents/coaches/$(cid)/players/$(request.resource.data.pid))));
+        allow update, delete: if owns(cid);
+      }
+      match /signups/{uid} {
+        allow get: if owns(cid) || (signedIn() && request.auth.uid == uid);
+        allow list, delete: if owns(cid);
+        allow create, update: if goodSignup(uid) && isOpen(cid);
+      }
+      match /site/{id} {
+        allow read: if id in ['prices', 'who'] || signedIn();
+        allow write: if owns(cid);
+      }
+      match /meta/{id} { allow read, write: if owns(cid); }
+      match /backups/{id} { allow read, write: if owns(cid); }
+    }
     // Anything not listed above is closed to everyone.
   }
 }

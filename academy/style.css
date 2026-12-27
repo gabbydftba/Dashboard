@@ -152,3 +152,8 @@ fieldset{display:grid;gap:12px;margin:0;padding:12px 14px 14px;border:1px solid 
 .steps i.done{border-color:var(--ball);background:var(--ball);color:#0d1117}.steps i.now{border:2px solid var(--ball);color:var(--ink);line-height:22px}
 .meter{height:8px;max-width:260px;margin-top:10px;border-radius:4px;background:var(--hi);overflow:hidden}.meter i{display:block;height:100%;background:var(--ball)}
 .split{padding:10px 16px;border-top:1px solid #21262d;background:var(--bg);color:var(--dim);font-size:13px;font-weight:500}
+/* adding many clients */
+.stack{display:grid;gap:14px}.how p+p{margin-top:14px}.how button{margin-top:14px}
+.imp input[type=checkbox]{flex:none;width:26px;height:26px;min-height:26px;accent-color:var(--ball)}.imp .main input{min-height:40px;font-weight:600}.imp .main small{display:block;margin-top:6px}
+.stick{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);z-index:2}.stick button{min-height:48px;font-size:15px}
+@media(min-width:900px){.stick{bottom:16px}}

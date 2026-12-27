@@ -55,8 +55,10 @@ function samples(){
 let S=null,canSave=true;
 try{S=clean(JSON.parse(localStorage.getItem(KEY)))}catch(e){}
 /* With logins on, everything lives in the shared database and this browser's older copy is only read once, to move it over.
-   who: local (logins off), load, out, offline, old (newer version is live), new (not connected yet), client, coach */
+   who: local (logins off), load, out, offline, old (newer version is live), new (not connected yet), asked (wants a coach account), client, coach */
 const mem=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+/* the coach whose space is open: the head coach unless someone came in by another coach's link */
+let boss=COACH,coaches=[],asked=null;
 let who='local',joins=[],wait=null,base=new Map(),old=null,pend='';
 if(Cloud.on){who='load';old=S&&!S.sample&&S.players.length&&!mem('academy-moved')?S:null;S={sample:false,since:'',players:[],requests:[]}}
 S=S||samples();
@@ -150,7 +152,7 @@ const sample=()=>S.sample?`<div class="sample"><span>These are sample players, s
 /* ---------- pages ---------- */
 function home(){
     return`<div class="hero"><div class="in"><h1>Tennis training you can see working</h1><p>Lessons, goals and progress in one place, from a first orange ball to match day.</p>
-  <div class="acts">${who==='local'?'<a class="btn go" href="#me">Player demo</a><a class="btn" href="#overview">Coach dashboard</a>':who==='coach'?'<a class="btn go" href="#overview">Open my dashboard</a><a class="btn" href="#training">Free training</a>':['client','new'].includes(who)?'<a class="btn go" href="#me">Open my tennis</a><a class="btn" href="#training">Free training</a>':'<button class="go" data-a="signin">Sign in</button><a class="btn" href="#training">Free training</a>'}</div></div>
+  <div class="acts">${who==='local'?'<a class="btn go" href="#me">Player demo</a><a class="btn" href="#overview">Coach dashboard</a>':who==='coach'?'<a class="btn go" href="#overview">Open my dashboard</a><a class="btn" href="#training">Free training</a>':['client','new','asked'].includes(who)?'<a class="btn go" href="#me">Open my tennis</a><a class="btn" href="#training">Free training</a>':'<button class="go" data-a="signin">Sign in</button><a class="btn" href="#training">Free training</a>'}</div></div>
   ${show()}</div>
   <div class="wrap"><h2 style="font-size:24px">Five things we coach and track</h2><div class="seg">${[['Technique','Clean, repeatable strokes'],['Footwork','Balance, first step and recovery'],['Mental toughness','Routines that hold up under pressure'],['Confidence','Trusting your game and competing'],['Self-improvement','Goals, habits and home practice']].map((s,i)=>`<div style="--c:${SEGMENTS[i].color}"><i></i><span><b>${s[0]}</b><br><small>${s[1]}</small></span></div>`).join('')}</div>
   <div class="head"><div><h2 style="font-size:24px">Free training</h2><p class="dim">Do these at home. No account needed.</p></div><a class="btn" href="#training">See all</a></div>${cards(TRAINING.slice(0,3))}</div>`;
@@ -178,7 +180,7 @@ function overview(){
   const todo=[...S.requests.map(r=>{const p=P(r.pid),n=r.pay==='one'?1:PACK;return !p?'':r.pay?`<div class="ask2"><div><b>${esc(p.name)}</b> says they paid<p class="dim">${esc(r.msg)}. Check that it arrived first.</p></div><div class="pair"><button data-a="no" data-id="${r.id}">Not yet</button><button class="go" data-a="ok" data-id="${r.id}">Add ${n} lesson${n>1?'s':''}</button></div></div>`:`<div class="ask2"><div><b>${esc(p.name)}</b> can't make ${dayOf(r.date)}<p class="dim">${esc(r.msg)}</p></div><div class="pair"><button data-a="no" data-id="${r.id}">Keep it</button><button class="go" data-a="ok" data-id="${r.id}">Cancel that lesson</button></div></div>`}),
     ...un.map(x=>`<div class="ask2"><div>Did <a href="#player-${x.p.id}"><b>${esc(x.p.name)}</b></a> have a lesson?<p class="dim">${dayOf(x.date)}, ${clock(x.time)}</p></div><div class="pair"><button data-a="miss" data-id="${x.p.id}" data-d="${x.date}">No</button><button class="go" data-a="log" data-id="${x.p.id}" data-d="${x.date}">Yes, log it</button></div></div>`)].filter(Boolean);
   return`<div class="wrap">${sample()}<div class="head"><h1>${nice(t,{weekday:'long',month:'long',day:'numeric'})}</h1></div>
-  ${joinBox()}
+  ${coachBox()}${joinBox()}${!S.players.length&&!S.sample?box('Start here',go('Add your clients','From a spreadsheet, a calendar file or a list','#add')+(Cloud.on?go('Set your prices','And how clients pay you','#pricing'):'')+act('Add one player','Name, level and package','data-a="edit"'))+'<div style="height:16px"></div>':''}
   <div class="cols"><div class="stackd">
   <section class="box today"><header><h2>Today</h2></header>${td.map(x=>`<div class="row"><span class="time">${clock(x.time)}</span><div class="main"><a href="#player-${x.p.id}"><b>${esc(x.p.name)}</b></a><small>${kindName(x)} · ${dur(x.mins)}${x.court?' · '+esc(x.court):''}</small></div>${logged(x)?tag('Done','#3fb950'):`<button class="go" data-a="log" data-id="${x.p.id}" data-d="${x.date}">Log lesson</button>`}</div>`).join('')||'<p class="empty">No lessons today.</p>'}
   ${nx?`<a class="row next" href="#player-${nx.p.id}"><small>Next up</small><div class="main"><b>${esc(nx.p.name)}</b> <span class="dim">${dayOf(nx.date)}, ${clock(nx.time)}</span></div></a>`:''}</section>
@@ -195,10 +197,12 @@ function overview(){
 const icon={home:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',players:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M16 4a4 4 0 0 1 0 8M19 14c2 1 3 4 3 7"/>',add:'<path d="M12 5v14M5 12h14"/>',schedule:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',more:'<path d="M4 7h16M4 12h16M4 17h16"/>',prices:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',ball:'<circle cx="12" cy="12" r="9"/><path d="M5.500 5.500c4 4 4 9 0 13M18.500 5.500c-4 4-4 9 0 13"/>',signin:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/>'};
 const ico=k=>`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon[k]}</svg>`;
 const go=(t,d,h)=>`<a class="row big" href="${h}"><div class="main"><b>${t}</b><small>${d}</small></div></a>`, act=(t,d,a)=>`<button class="row big" ${a}><div class="main"><b>${t}</b><small>${d}</small></div></button>`;
-const back=(t,h)=>who==='client'||who==='new'||who==='out'?'':`<a class="back" href="#${h}">${t}</a>`;
+const back=(t,h)=>['client','new','asked','out'].includes(who)?'':`<a class="back" href="#${h}">${t}</a>`;
 const more=()=>`<div class="wrap"><div class="head"><h1>More</h1></div><div class="cols"><div class="stackd">
   ${box('Lessons and money',go('All lessons','Every lesson you have given','#past')+go('Prices and payments','What you charge, your Venmo and Zelle','#pricing'))}
   ${box('Coaching',go('Lesson plans','Orange ball to advanced','#plans')+go('Drills','USTA drills by level and skill','#drills')+go('Free training','What anyone can do at home','#training'))}</div><div class="stackd">
+  ${Cloud.head()?box('Coaches',go('Other coaches',coaches.length?coaches.filter(c=>c.ok).length+' using the app'+(waiting().length?', '+waiting().length+' waiting for you':''):'Each one gets their own private clients','#coaches')):''}
+  ${box('Your clients',go('Add clients from a file','Spreadsheet, calendar file or a list','#add')+(Cloud.on?act('Send clients your link','They sign in, then you connect them','data-a="asklink" data-k="client"'):''))}
   ${box('Your app',(S.players.length?go('See what a client sees','Open any player\'s page','#me'):'')+go('Public home page','What people see before they sign in','#front')+act('Paste a lesson list','If your Shortcut isn\'t handy','data-a="sync"'))}
   ${box('Backup',`<p class="pad dim" style="padding-bottom:8px">${Cloud.on?'Everything is saved to your login. A copy is kept every day you open this, for 30 days.':'Everything is saved in this browser only. Download a backup each week.'}</p>`+(Cloud.on?act('Go back to an earlier day','Undo a big mistake','data-a="earlier"'):'')+act('Download a backup','Saves a file to this device','data-a="export"')+act('Restore from a file','Bring players back','data-a="import"')+'<input id="file" type="file" accept=".json,application/json" hidden>')}
   </div></div></div>`;
@@ -210,8 +214,56 @@ const plain=e=>{const[a,b]=e.toLowerCase().split('@');return/^(gmail|googlemail)
 const guess=j=>S.players.find(p=>p.emails.some(e=>plain(e)===plain(j.email)))||match(j.player)||match(j.name);
 const names=()=>S.players.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>[p.id,p.name]);
 const joinBox=()=>joins.length?`<div style="margin-bottom:16px">${box('New sign-ups<span class="n">'+joins.length+'</span>',joins.map(j=>{const g=guess(j);return`<div class="join"><div><b>${esc(j.player||j.name)}</b><small>${esc(j.name)}, ${esc(j.email)}</small></div><select id="j-${esc(j.id)}" aria-label="Player for ${esc(j.email)}">${opt([['','Choose a player'],...names(),['new','Add as a new player']],g?g.id:'')}</select><div class="end"><button class="quiet" data-a="nojoin" data-id="${esc(j.id)}">Dismiss</button><button class="go" data-a="connect" data-id="${esc(j.id)}">Connect</button></div></div>`}).join('')+'<p class="empty">Connect only people you know. They will see that player\'s schedule, notes and progress.</p>')}</div>`:'';
+/* ---------- other coaches (head coach only) ---------- */
+const waiting=()=>coaches.filter(c=>!c.ok&&!c.off);
+const coachBox=()=>waiting().length?`<div style="margin-bottom:16px">${box('New coaches<span class="n">'+waiting().length+'</span>',waiting().map(c=>`<div class="ask2"><div><b>${esc(c.name)}</b> wants a coach account<p class="dim">${esc(c.email)}. They get their own clients and can't see yours.</p></div><div class="pair"><button data-a="coachno" data-id="${esc(c.id)}">No</button><button class="go" data-a="coachok" data-id="${esc(c.id)}">Approve</button></div></div>`).join(''))}</div>`:'';
+const coachList=()=>`<div class="wrap">${back('More','more')}<div class="head"><div><h1>Other coaches</h1><p class="dim">Each coach has their own clients. They can't see yours, and the app doesn't show you theirs.</p></div><button data-a="asklink" data-k="coach">Invite a coach</button></div>${coachBox()}
+  <section class="box">${coaches.filter(c=>c.ok||c.off).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<div class="row"><div class="main"><b>${esc(c.name)}</b><small>${esc(c.email)}${c.off?', turned off':''}</small></div>${c.ok?`<button data-a="coachoff" data-id="${esc(c.id)}">Turn off</button>`:`<button data-a="coachok" data-id="${esc(c.id)}">Turn on</button>`}</div>`).join('')||empty('No other coaches yet.')}</section></div>`;
+/* ---------- adding many clients at once ---------- */
+let imp=null;
+const twin=n=>S.players.find(p=>{const a=words(n),b=words(p.name);return a.length===b.length&&a.every(w=>b.includes(w))}), known=x=>twin(x.name)||(imp.from==='calendar'?match(x.name):null);
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+function facts(x){
+  const k=known(x),like=!k&&match(x.name);
+  return[k?'Already here'+(k.name.toLowerCase()===x.name.toLowerCase()?'':' as '+esc(k.name))+', adds what is missing':like?'New. If this is '+esc(like.name)+', type the full name':'',x.total?x.used+' of '+x.total+' used':'',...x.slots.map(s=>DAYS[s.day]+'s '+clock(s.time)),x.extra.length?plural(x.extra.length,'lesson')+' coming up':'',x.log.length?plural(x.log.length,'past lesson'):'',esc(x.emails.join(', '))].filter(Boolean).join(' · ')||'Name only';
+}
+const addText=()=>{const n=imp.items.filter(x=>x.on).length;return n?'Add '+plural(n,'client'):'Tick who to add'};
+function bring(){
+  const top=(h,p)=>`<div class="wrap">${back('More','more')}<div class="head"><div><h1>${h}</h1><p class="dim">${p}</p></div></div>`;
+  if(!imp)return top('Add your clients','You check the list before anything is saved.')+`<div class="cols"><div class="stackd">
+  ${box('From a file','<div class="pad stack"><p>A spreadsheet (Excel or CSV) or a calendar file (.ics).</p><button class="go wide" data-a="pickfile">Choose a file</button><input id="cfile" type="file" accept=".xlsx,.csv,.tsv,.txt,.ics,.ical,.zip,text/csv,text/calendar,application/zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>')}
+  ${box('Or paste a list','<div class="pad stack"><textarea id="cpaste" aria-label="Your list" placeholder="One name per line, or rows copied from a spreadsheet"></textarea><button data-a="readpaste">Read my list</button></div>')}</div><div class="stackd">
+  ${box('How to get the file','<div class="pad how"><p><b>Google Sheets</b><br>On a computer: File, Download, Microsoft Excel.</p><p><b>Google Calendar</b><br>On a computer: point to your calendar on the left, tap the three dots, Settings and sharing, Export calendar.</p><p><b>Apple Calendar</b><br>On a Mac: pick the calendar, then File, Export, Export.</p><p><b>Starting from nothing?</b><br>Fill in this one and bring it back.</p><button data-a="blankfile">Get a blank spreadsheet</button></div>')}</div></div></div>`;
+  const cal=imp.from==='calendar',mail=!cal&&imp.items.some(x=>x.emails.length),cut=cal?imp.items.findIndex(x=>!x.sure):-1;
+  return top('Check your list',cal?'These names came from your calendar. Untick anyone who isn\'t a client.':'Fix a name by tapping it. Untick anyone you don\'t want.')
+  +`${mail?`<div class="sample"><span>Anyone whose Gmail is in your list will be able to open that player's page.</span></div>`:''}${imp.unused.length?`<div class="sample"><span>These columns aren't used here: ${esc(imp.unused.slice(0,6).join(', '))}${imp.unused.length>6?' and more':''}.</span></div>`:''}
+  <section class="box"><header><h2>${plural(imp.items.length,'name')}</h2><button data-a="tickall">${imp.items.every(x=>x.on)?'Untick all':'Tick all'}</button></header>
+  ${imp.items.map((x,i)=>`${i===cut?'<p class="split">Probably not clients</p>':''}<div class="row imp"><input type="checkbox" data-imp="${i}" aria-label="Add ${esc(x.name)}" ${x.on?'checked':''}><div class="main"><input data-impn="${i}" maxlength="80" aria-label="Name" value="${esc(x.name)}"><small>${facts(x)}</small></div></div>`).join('')}</section>
+  <div class="stick"><button data-a="notnow">Start over</button><button class="go" id="addall" data-a="bringin">${addText()}</button></div></div>`;
+}
+async function found(read){
+  let r;try{r=await read()}catch(e){console.warn(e);return toast(e.message==='kind'?'That kind of file won\'t work. Save it as Excel (.xlsx), CSV or .ics first.':"I couldn't read that file. Try saving it as CSV.")}
+  if(!r.items.length)return toast(r.from==='calendar'?'No lessons in that calendar.':"I couldn't find any names. Give one column the heading Name.");
+  imp={...r,items:r.items.slice(0,500)};imp.items.forEach(x=>x.on=x.sure=x.sure||!!known(x));imp.items.sort((a,b)=>b.sure-a.sure);if(route()==='add')render();else location.hash='add';scrollTo(0,0);
+}
+/* New people are added. People already here only get what they were missing, so nothing typed by hand is replaced. */
+function bringIn(){
+  const a=imp.items.filter(x=>x.on&&x.name.trim()).map(x=>({x,p:known(x)}));if(!a.length)return toast('Tick at least one client.');
+  mark();if(S.sample)S={sample:false,since:'',players:[],requests:[]};const T=today();S.since=S.since||T;let n=0;
+  for(let{x,p}of a){
+    p=p&&P(p.id)||twin(x.name);if(!p){p=clean({players:[{id:uid(),name:x.name.trim().replace(/(^|\s)([a-z])/g,(_,a,b)=>a+b.toUpperCase()).replace(/\s*&\s*| And /g,' and '),track:x.track,kind:x.kind}]}).players[0];S.players.push(p);n++}
+    p.contact=p.contact||x.contact;p.age=p.age||x.age;if(p.track==='none'&&x.track)p.track=x.track;
+    const r=rate({utr:x.rate.utr,alta:x.rate.alta,ntrp:(x.rate.ntrp||'').replace(/[^\d.]/g,''),ntrpType:(x.rate.ntrp||'').match(/[CS]$/i)?.[0].toUpperCase()});p.rate=rate(Object.fromEntries(Object.keys(r).map(k=>[k,p.rate[k]||r[k]])));
+    if(Cloud.on)p.emails=mails([...p.emails,...x.emails]);if(!p.total&&x.total){p.total=x.total;p.used=x.used}
+    for(const s of x.slots)if(!p.slots.some(y=>y.day===s.day&&y.time===s.time))p.slots.push({...s});
+    for(const d of x.skip)if(!p.skip.includes(d))p.skip.push(d);
+    for(const e of x.extra)if(!on(e.date,p).length)p.extra.push({...e});
+    for(const d of x.log){if(!p.log.some(l=>l.date===d))p.log.push({date:d,focus:-1,note:''});if(d<p.start)p.start=d}
+    p.log.sort((a,b)=>a.date<b.date?1:-1)}
+  S=clean(S);imp=null;location.hash='players';const o=a.length-n;save([n?plural(n,'client')+' added':'',o?o+' already here, updated':''].filter(Boolean).join(', '));
+}
 /* players typed into this browser before logins existed */
-const lost=()=>old&&!mem('academy-moved')?old.players.filter(p=>!match(p.name)):[];
+const lost=()=>old&&Cloud.head()&&!mem('academy-moved')?old.players.filter(p=>!match(p.name)):[];
 const oldBox=()=>(l=>l.length?`<div class="sample"><span>This device still has ${l.length===1?'1 player':l.length+' players'} from before you had a login: ${esc(l.slice(0,3).map(p=>p.name).join(', '))}${l.length>3?' and more':''}.</span><button data-a="addold">Add to my account</button><button class="quiet" data-a="skipold">Ignore</button></div>`:'')(lost());
 const loginBox=p=>who!=='coach'?'':box('Login',p.emails.length?p.emails.map(e=>`<div class="row"><div class="main">${esc(e)}<small>Can open ${esc(first(p))}'s page</small></div><button class="quiet" data-a="unlink" data-id="${p.id}" data-e="${esc(e)}">Remove</button></div>`).join(''):empty('Nobody is connected yet. Send an invite, or add their Gmail in Edit.'),`<button data-a="invite" data-id="${p.id}">Invite</button>`);
 const drafts={};let qp='';
@@ -263,8 +315,8 @@ function pricing(){
   const c=who==='coach';
   return`<div class="wrap">${back('More','more')}<div class="head"><div><h1>Lessons and prices</h1><p class="dim">Every lesson is 1 hour.</p></div>${c&&Cloud.on?'<button data-a="shop">Edit prices and payments</button>':''}</div>
   <div class="tiers">${Object.entries(KINDS).map(([k,v])=>{const a=cost(k,'one'),b=cost(k,'pack'),off=a&&b?a*PACK-b:0,e=shop[k]?.each?'<small> each</small>':'';return`<section class="box tier"><div class="pad"><h2>${v.name}</h2><p class="dim">${v.who}</p>
-    ${a?`<div class="price"><span>1 lesson</span><b>${usd(a)}${e}</b></div>`:''}${b?`<div class="price"><span>${PACK} lessons${off>0?`<small>Save ${usd(off)}</small>`:''}</span><b>${usd(b)}${e}</b></div>`:''}${a||b?'':`<p class="ask">Ask ${esc(COACH)} for the price.</p>`}
-    ${c||!(a||b)||!Cloud.on?'':who==='client'?(canPay()?`<button class="go" data-a="pay" data-k="${k}">Pay for lessons</button>`:''):who==='new'?'':'<button class="go" data-a="signin">Sign in to pay</button>'}</div></section>`}).join('')}</div></div>`;
+    ${a?`<div class="price"><span>1 lesson</span><b>${usd(a)}${e}</b></div>`:''}${b?`<div class="price"><span>${PACK} lessons${off>0?`<small>Save ${usd(off)}</small>`:''}</span><b>${usd(b)}${e}</b></div>`:''}${a||b?'':`<p class="ask">Ask ${esc(boss)} for the price.</p>`}
+    ${c||!(a||b)||!Cloud.on?'':who==='client'?(canPay()?`<button class="go" data-a="pay" data-k="${k}">Pay for lessons</button>`:''):who==='new'||who==='asked'?'':'<button class="go" data-a="signin">Sign in to pay</button>'}</div></section>`}).join('')}</div></div>`;
 }
 /* Money never passes through this site: Venmo opens with the amount filled in, Zelle has no pay link, so that button copies where to send it. */
 const venmo=(w,p)=>'https://venmo.com/'+encodeURIComponent(till.venmo)+'?txn=pay&amount='+cost(...w.split('-'))+'&note='+encodeURIComponent('Tennis lessons for '+p.name);
@@ -302,9 +354,12 @@ const GATE={
   out:()=>door('Sign in',inApp?'<p>This app\'s browser can\'t sign in with Google. Open the page in Safari or Chrome instead, then sign in there.</p><button data-a="copylink">Copy the link</button>':`${pend?'<p>Your lesson list is ready. It goes in as soon as you sign in.</p>':''}<button class="google" data-a="signin">${G}Continue with Google</button><p class="dim">Coaches and players use the same button. For kids, a parent signs in.</p><small>Only your name and email are used, to connect you to your player.</small>`),
   offline:()=>door("Can't connect",'<p>Check your internet, then try again.</p><button class="go" data-a="reload">Try again</button>'),
   old:()=>door('There is a newer version','<p>Reload to get it. Nothing has been lost.</p><button class="go" data-a="reload">Reload</button>'),
-  new:()=>wait?door("You're signed in",`<p>${esc(COACH)} will connect you to <b>${esc(wait.player)}</b>. This page opens by itself when that's done.</p><a class="btn" href="#training">Try free training</a><button class="quiet" data-a="rename">Change the name</button>`)
-    :door('Who takes lessons?',`<form id="join"><p>Type the player's name so ${esc(COACH)} can connect you.</p>${F("Player's name",`<input name="player" required maxlength="80" autocomplete="off" value="${esc(Cloud.user()?.displayName)}">`)}<button class="go">Send</button></form>`)
+  new:()=>applying||route()==='coach'?APPLY():wait?door("You're signed in",`<p>${esc(boss)} will connect you to <b>${esc(wait.player)}</b>. This page opens by itself when that's done.</p><a class="btn" href="#training">Try free training</a><button class="quiet" data-a="rename">Change the name</button>`)
+    :door('Who takes lessons?',`<form id="join"><p>Type the player's name so ${esc(boss)} can connect you.</p>${F("Player's name",`<input name="player" required maxlength="80" autocomplete="off" value="${esc(Cloud.user()?.displayName)}">`)}<button class="go">Send</button></form>${Cloud.cid()?`<button class="quiet" data-a="nothere">${esc(boss)} isn't my coach</button>`:'<button data-a="iscoach">I\'m a coach</button>'}`),
+  asked:()=>asked?.off?door('Your coach account is off',`<p>Ask ${esc(COACH)} to turn it back on. Your clients and lessons are still saved.</p>`)
+    :door('Almost there',`<p>${esc(COACH)} will approve your coach account. This page opens by itself when that's done.</p><a class="btn" href="#training">Look around</a><button class="quiet" data-a="notcoach">I'm a player, not a coach</button>`)
 };
+const APPLY=()=>door('Set up your coach account',`<form id="apply"><p>You get your own clients, schedule, packages and prices. Other coaches can't see them.</p>${F('Your name, as clients see it',`<input name="name" required maxlength="80" autocomplete="name" value="${esc(Cloud.user()?.displayName)}">`)}<button class="go">Ask for a coach account</button></form><button class="quiet" data-a="isplayer">I'm a player</button>`);
 function me(p){
   const n=next(p,4),x=n[0],did=p.practice.includes(today()),st=streak(p);
   return`<div class="wrap">${asBar(p)}
@@ -312,7 +367,7 @@ function me(p){
   <div class="cols"><div class="stackd">
   ${p.updates.length?box('From your coach',news(p)):''}
   ${box('Your lessons',n.length?`<div class="pad"><small>Next lesson</small><div style="font-size:26px;font-weight:600;line-height:1.2;margin:2px 0">${dayOf(x.date)}, ${clock(x.time)}</div><span class="dim">${dur(x.mins)}${x.court?' · '+esc(x.court):''}</span></div>${n.map(l=>`<div class="row"><div class="main">${nice(l.date,{weekday:'long',month:'short',day:'numeric'})}<small>${clock(l.time)}</small></div>${S.requests.some(r=>!r.pay&&r.pid===p.id&&r.date===l.date)?tag('Request sent','#d29922'):`<button data-a="ask" data-id="${p.id}" data-d="${l.date}">Can't make it</button>`}</div>`).join('')}`:empty('Nothing scheduled yet.'))}
-  ${box('Lessons left',`${p.total?`<div class="pad"><span class="big">${left(p)}</span> <span class="dim">of ${p.total}, 1 hour each</span>${pips(p)}</div>`:empty('No package on file.')}${paid(p)?`<p class="empty">Payment sent. ${esc(COACH)} will add your lessons.</p>`:who==='client'&&canPay()?`<div class="pad" style="padding-top:0"><button class="go wide" data-a="pay" data-id="${p.id}">Pay for lessons</button></div>`:''}`)}
+  ${box('Lessons left',`${p.total?`<div class="pad"><span class="big">${left(p)}</span> <span class="dim">of ${p.total}, 1 hour each</span>${pips(p)}</div>`:empty('No package on file.')}${paid(p)?`<p class="empty">Payment sent. ${esc(boss)} will add your lessons.</p>`:who==='client'&&canPay()?`<div class="pad" style="padding-top:0"><button class="go wide" data-a="pay" data-id="${p.id}">Pay for lessons</button></div>`:''}`)}
   ${box(st?`${st}-day streak`:'Lessons and practice',`<div class="pad">${heat(p)}</div>`)}
   ${history(p)}</div><div class="stackd">
   ${box('Goals',p.goals.map(g=>`<div class="row">${g.done?tag('Done','#bc8cff'):tag('Working on it','#3fb950')}<div class="main">${esc(g.t)}</div></div>`).join('')||empty('Your coach will set these with you.'))}
@@ -321,7 +376,7 @@ function me(p){
 }
 
 /* ---------- shell ---------- */
-let role='home',shown,drawn,late=false,going=false;
+let applying=false,role='home',shown,drawn,late=false,going=false;
 /* Redraw after news from the database, but never while someone is typing on the page. */
 function soft(){
   const a=document.activeElement,o=w=>['load','out','offline'].includes(w)?'out':w;
@@ -332,21 +387,21 @@ function soft(){
 document.addEventListener('focusout',()=>setTimeout(()=>{if(late)soft()},400));
 const route=()=>location.hash.slice(1)||'home';
 function render(){
-  let r=route(),h;const pid=r.split('-')[1];let open=['home','front','training','pricing'].includes(r);
+  let r=route(),h;const pid=r.split('-')[1],guest=who==='new'||who==='asked';let open=['home','front','training','pricing'].includes(r);
   /* the public page is for visitors; anyone signed in goes to their own home */
-  if(r==='home'&&who==='coach')r='overview';if(r==='home'&&(who==='client'||who==='new'))r='me';drawn=who;late=false;
-  if(r==='me')open=false;if(Cloud.on&&!open&&GATE[who]){role=who==='new'?'me':'home';h=GATE[who]();r=who==='new'?'me':'signin'}
+  if(r==='home'&&who==='coach')r='overview';if(r==='home'&&(who==='client'||guest))r='me';drawn=who;late=false;
+  if(r==='me')open=false;if(Cloud.on&&!open&&GATE[who]){role=guest?'me':'home';h=GATE[who]();r=guest?'me':'signin'}
   else if(who==='client'&&!open&&!r.startsWith('me'))r='me';
-  if(who==='client'||who==='new')role='me';else if(who==='coach'&&role==='home')role='coach';
+  if(who==='client'||guest)role='me';else if(who==='coach'&&role==='home')role='coach';
   if(h){}
   else if(r==='home'||r==='front'){if(r==='home')role='home';h=home()}
   else if(r==='training')h=training();
   else if(r==='pricing')h=pricing();
   else if(r.startsWith('me')){role='me';const p=P(pid)||S.players[0];h=p?me(p):`<div class="wrap">${empty(who==='client'?'Nothing here yet.':'Add a player in the coach dashboard first.')}</div>`}
-  else{role='coach';h=r==='players'?players():r==='schedule'?schedule():r==='past'?past():r==='more'?more():r==='plans'?plans():r==='drills'?drills():r.startsWith('player-')&&P(pid)?player(P(pid)):(r='overview',overview())}
-  $('#app').innerHTML=h+(['coach','client','new'].includes(who)&&['overview','more','me'].includes(r)?`<footer class="foot"><small>Signed in as ${who==='coach'?esc(COACH)+', head coach':esc(Cloud.email())}</small><button class="quiet" data-a="out">Sign out</button></footer>`:'');
+  else{role='coach';h=r==='players'?players():r==='schedule'?schedule():r==='past'?past():r==='more'?more():r==='plans'?plans():r==='drills'?drills():r==='add'?bring():r==='coaches'&&Cloud.head()?coachList():r.startsWith('player-')&&P(pid)?player(P(pid)):(r='overview',overview())}
+  $('#app').innerHTML=h+(['coach','client','new','asked'].includes(who)&&['overview','more','me'].includes(r)?`<footer class="foot"><small>Signed in as ${who==='coach'?esc(boss)+(Cloud.head()?', head coach':', coach'):esc(Cloud.email())}</small><button class="quiet" data-a="out">Sign out</button></footer>`:'');
   if($('#show'))slideshow($('#show'));
-  const C=['coach','local'].includes(who)&&(who==='coach'||role==='coach'||role==='me'),M=who==='client'||who==='new';
+  const C=['coach','local'].includes(who)&&(who==='coach'||role==='coach'||role==='me'),M=who==='client'||guest;
   const T=C?[['overview','Home','home'],['players','Players','players'],['+','Add','add'],['schedule','Schedule','schedule'],['more','More','more']]:M?[['me','Home','home'],['pricing','Pay','prices'],['training','Training','ball']]:[['home','Home','home'],['pricing','Prices','prices'],['training','Training','ball'],Cloud.on?['signin','Sign in','signin']:['overview','Coach','signin']];
   const cur=C?(r.startsWith('player')?'players':['overview','schedule'].includes(r)?r:'more'):r.startsWith('me')?'me':r==='front'?'home':r;
   const nav=T.map(([k,n,i])=>k==='+'?`<button class="plus" data-a="plus">${ico(i)}<span>${n}</span></button>`:k==='signin'&&who==='out'?`<button data-a="signin" ${cur===k?'aria-current="page"':''}>${ico(i)}<span>${n}</span></button>`:`<a href="#${k}" ${cur===k?'aria-current="page"':''}>${ico(i)}<span>${n}</span></a>`).join('');
@@ -354,7 +409,8 @@ function render(){
   $('#dock').innerHTML=nav;
   if(shown!==r){shown=r;scrollTo(0,0)}
 }
-function fromLink(){const m=location.hash.match(/^#lessons=(.*)$/s);if(!m)return;let t='';try{t=decodeURIComponent(m[1].replace(/\+/g,' '))}catch(e){}window.history.replaceState(null,'','#overview');
+function fromLink(){const w=location.hash.match(/^#with-([A-Za-z0-9]{2,60})$/);if(w){window.history.replaceState(null,'','#me');if(Cloud.on)Cloud.with(w[1]);return}
+  const m=location.hash.match(/^#lessons=(.*)$/s);if(!m)return;let t='';try{t=decodeURIComponent(m[1].replace(/\+/g,' '))}catch(e){}window.history.replaceState(null,'','#overview');
   if(!Cloud.on||who==='coach')return sync(t,true);pend=t;try{sessionStorage.setItem('academy-pending',t)}catch(e){}}
 addEventListener('hashchange',()=>{fromLink();if($('#dlg').open)$('#dlg').close();render()});
 
@@ -364,9 +420,11 @@ function form(title,body,go,fn){
   $('#dlg').innerHTML=`<form><div class="cap"><h2>${esc(title)}</h2><button type="button" class="x" data-a="close" aria-label="Close"></button></div>${body}${go?`<div class="end main"><button class="go">${go}</button></div>`:''}</form>`;
   onsub=fn;if(!$('#dlg').open)$('#dlg').showModal();$('#dlg').scrollTop=0;
 }
-document.addEventListener('submit',e=>{if(e.target.id!=='join')return;e.preventDefault();const n=new FormData(e.target).get('player').trim();if(n){document.activeElement?.blur();Cloud.join(n);wait={player:n};render()}});
+document.addEventListener('submit',e=>{if(e.target.id==='apply'){e.preventDefault();const n=new FormData(e.target).get('name').trim();if(n){document.activeElement?.blur();applying=false;window.history.replaceState(null,'','#me');Cloud.apply(n)}return}if(e.target.id!=='join')return;e.preventDefault();const n=new FormData(e.target).get('player').trim();if(n){document.activeElement?.blur();Cloud.join(n);wait={player:n};render()}});
 $('#dlg').addEventListener('submit',e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const fn=onsub;$('#dlg').close();if(fn)fn(f)});
 const opt=(a,v)=>a.map(([k,n])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(n)}</option>`).join('');
+/* the link this coach's clients use */
+const mine=()=>location.href.split('#')[0]+(Cloud.cid()?'#with-'+Cloud.cid():'#me');
 const F=(l,h)=>`<label>${l}${h}</label>`;
 
 function reportText(p,m){
@@ -449,7 +507,7 @@ let pk='',pdo='';
 const picks=()=>{const hot=new Map();for(const x of [...unlogged(),...on(today()).filter(x=>!logged(x))])hot.set(x.p.id,x);
   return S.players.filter(p=>p.name.toLowerCase().includes(pk.toLowerCase())).sort((a,b)=>hot.has(b.id)-hot.has(a.id)||active(b)-active(a)||a.name.localeCompare(b.name)).map(p=>{const h=hot.get(p.id);return act(esc(p.name),h?dayOf(h.date)+', '+clock(h.time):packLine(p),`type="button" data-a="picked" data-id="${p.id}" data-d="${h?h.date:today()}"`)}).join('')||empty('No player matches that.')};
 const A={
-  plus(){form('What do you want to do?','<div class="list">'+act('Log a lesson','You taught it, now save it','type="button" data-a="pick" data-do="log"')+act('Send a player an update','A quick message or a new score','type="button" data-a="pick" data-do="update"')+act('Schedule a lesson','Once or every week','type="button" data-a="slot"')+act('Add a new player','Name, level and package','type="button" data-a="edit"')+'</div>')},
+  plus(){form('What do you want to do?','<div class="list">'+act('Log a lesson','You taught it, now save it','type="button" data-a="pick" data-do="log"')+act('Send a player an update','A quick message or a new score','type="button" data-a="pick" data-do="update"')+act('Schedule a lesson','Once or every week','type="button" data-a="slot"')+act('Add a new player','Name, level and package','type="button" data-a="edit"')+`<a class="row big" href="#add"><div class="main"><b>Add clients from a file</b><small>Spreadsheet or calendar</small></div></a>`+'</div>')},
   pick(d){if(!S.players.length)return toast('Add a player first.');pdo=d.do;pk='';form(d.do==='log'?'Who did you teach?':'Who is it for?',(S.players.length>8?'<input id="pk" type="search" placeholder="Find a name" aria-label="Find a name">':'')+`<div class="list" id="picks">${picks()}</div>`)},
   picked(d){if(pdo==='log')return A.log(d);location.hash='player-'+d.id;setTimeout(()=>{const m=$('#qm');if(m){m.scrollIntoView({block:'center'});m.focus()}},80)},
   sync(){form('Sync calendar',F('Paste your lesson list',`<textarea class="tall" name="t" required placeholder="Lessons update&#10;Lesson: every Tuesday 5pm-6pm Sam from 1/5/2027&#10;Package: Sam, 1 of 5 used"></textarea>`)+'<small>Names are matched to your players. Scores, goals and notes stay as they are.</small>','Sync',f=>sync(f.t))},
@@ -462,12 +520,25 @@ const A={
   reload(){location.reload()},
   copylink(d){navigator.clipboard?.writeText(location.href.split('#')[0]).then(()=>toast('Link copied'))},
   rename(){wait=null;render()},
+  iscoach(){applying=true;render()},isplayer(){applying=false;if(route()==='coach')window.history.replaceState(null,'','#me');render()},
+  notcoach(){Cloud.unapply()},nothere(){wait=null;Cloud.with('home')},
+  coachok(d){const c=coaches.find(x=>x.id===d.id);Cloud.coachOk(d.id,true);toast(c.name+' can start adding clients now.')},
+  coachoff(d){const c=coaches.find(x=>x.id===d.id);if(confirm('Turn off '+c.name+"'s coach account? Their clients stay saved, and you can turn it back on."))Cloud.coachOk(d.id,false)},
+  coachno(d){const c=coaches.find(x=>x.id===d.id);if(confirm('Say no to '+c.name+'?'))Cloud.coachNo(d.id)},
+  asklink(d){const u=location.href.split('#')[0],t=d.k==='coach'?`I use this app to run my tennis lessons. Sign in with Google to ask for your own coach account: ${u}#coach`:`Here's your tennis page with ${boss}. Tap Sign in and use your Gmail to see lessons, goals and progress: ${mine()}`;
+    if(navigator.share)navigator.share({text:t}).catch(()=>{});else navigator.clipboard?.writeText(t).then(()=>toast('Copied. Paste it in a text or email.'))},
+  pickfile(){$('#cfile').click()},
+  readpaste(){const t=$('#cpaste').value;if(!t.trim())return toast('Paste your list first.');found(()=>Bring.text(t))},
+  blankfile(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['Name,Gmail,Parent,Age,Level,Lesson type,Package size,Lessons used,Day,Time\r\nExample Sam,sam@example.com,Dana (mom),12,Beginner,Private,5,2,Tuesday,5:00 PM\r\n'],{type:'text/csv'}));a.download='my-clients.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},
+  notnow(){imp=null;render()},
+  tickall(){const on=imp.items.some(x=>!x.on);imp.items.forEach(x=>x.on=on);render()},
+  bringin(){bringIn()},
   connect(d){const j=joins.find(x=>x.id===d.id),v=$('#j-'+d.id).value;if(!v)return toast('Choose a player first.');
     let p=P(v);if(v==='new'){p=clean({players:[{id:uid(),name:j.player||j.name}]}).players[0];S.players.push(p)}
     p.emails=mails([...p.emails,j.email]);joins=joins.filter(x=>x!==j);const n=p.name;save(j.email+' can now see '+n,1);Cloud.joined(j.id)},
   nojoin(d){joins=joins.filter(x=>x.id!==d.id);Cloud.joined(d.id);render()},
   unlink(d){mark();const p=P(d.id);p.emails=p.emails.filter(e=>e!==d.e);save(d.e+' was disconnected')},
-  invite(d){const p=P(d.id),t=`Hi! Here's ${contact(p)?first(p)+"'s":'your'} tennis page with ${COACH}. Tap Sign in and use your Gmail to see lessons, goals and progress: ${location.href.split('#')[0]}#me`;
+  invite(d){const p=P(d.id),t=`Hi! Here's ${contact(p)?first(p)+"'s":'your'} tennis page with ${boss}. Tap Sign in and use your Gmail to see lessons, goals and progress: ${mine()}`;
     if(navigator.share)navigator.share({text:t}).catch(()=>{});else navigator.clipboard?.writeText(t).then(()=>toast('Invite copied. Paste it in a text or email.'))},
   addold(){const l=lost();S.players.push(...clean({players:l}).players);mem('academy-moved','1');save(l.length+' added to your account',1)},
   skipold(){mem('academy-moved','1');render()},
@@ -503,18 +574,18 @@ const A={
   slot(d){if(!S.players.length)return toast('Add a player first.');form('Add lesson',F('Player',`<select name="p">${opt(S.players.map(p=>[p.id,p.name]),d.id)}</select>`)+`<div class="two">${F('First date',`<input name="date" type="date" required value="${today()}">`)}${F('Time',`<input name="time" type="time" required value="16:00">`)}</div><div class="two">${F('Length',`<select name="mins">${opt([60,30,45,90,120].map(n=>[n,dur(n)]),60)}</select>`)}${F('Court',`<input name="court" maxlength="40" placeholder="Court 1">`)}</div>`+F('Lesson type',`<select name="k"><option value="">Their usual type</option>${opt(Object.entries(KINDS).map(([k,v])=>[k,v.name+', '+v.who]),'')}</select>`)+F('Repeats',`<select name="r"><option value="w">Every week</option><option value="o">Just once</option></select>`),'Add lesson',f=>{mark();const p=P(f.p),s={time:f.time,mins:+f.mins,court:f.court.trim(),...kindOf({kind:f.k})};
       if(f.r==='w'){p.slots.push({day:at(f.date).getDay(),from:f.date,...s});p.skip=p.skip.filter(x=>x!==f.date)}else p.extra.push({date:f.date,...s});save('Lesson added')})},
   skip(d){const p=P(d.id),one=p.extra.some(x=>x.date===d.d);form('Cancel '+dayOf(d.d)+'?',`<p>${esc(p.name)}. No lesson is taken from the package.</p>`+(one?'':F('Cancel',`<select name="r"><option value="o">Only this date</option><option value="a">Every ${DAYS[at(d.d).getDay()]} from now on</option></select>`)),'Cancel lesson',f=>{mark();const q=P(p.id);if(one)q.extra=q.extra.filter(x=>x.date!==d.d);else if(f.r==='a')q.slots=q.slots.filter(x=>x.day!==at(d.d).getDay());else q.skip.push(d.d);save('Lesson cancelled')})},
-  ask(d){const p=P(d.id);if(who==='coach')return toast('This is a preview. '+first(p)+' uses this from their own login.');form("Can't make "+dayOf(d.d),F('Message to your coach',`<textarea name="m" maxlength="500" placeholder="A time that works better"></textarea>`),'Send request',f=>{if(who==='client'){Cloud.ask({id:uid()+uid(),pid:p.id,date:d.d,msg:f.m.trim()});return toast('Sent to '+COACH)}mark();S.requests.push({id:uid(),pid:p.id,date:d.d,msg:f.m.trim()});save('Request added to the coach dashboard')})},
+  ask(d){const p=P(d.id);if(who==='coach')return toast('This is a preview. '+first(p)+' uses this from their own login.');form("Can't make "+dayOf(d.d),F('Message to your coach',`<textarea name="m" maxlength="500" placeholder="A time that works better"></textarea>`),'Send request',f=>{if(who==='client'){Cloud.ask({id:uid()+uid(),pid:p.id,date:d.d,msg:f.m.trim()});return toast('Sent to '+boss)}mark();S.requests.push({id:uid(),pid:p.id,date:d.d,msg:f.m.trim()});save('Request added to the coach dashboard')})},
   shop(){const f=(k,w)=>`<input name="${k}-${w}" type="number" min="0" max="5000" step="0.01" inputmode="decimal" placeholder="Ask me" value="${cost(k,w)||''}">`;
-    form('Prices and payments',Object.entries(KINDS).map(([k,v])=>`<fieldset><legend>${v.name}, ${v.who}</legend><div class="two">${F('1 lesson, $',f(k,'one'))}${F(PACK+' lessons, $',f(k,'pack'))}</div></fieldset>`).join('')+`<label class="tick"><input type="checkbox" name="each" ${shop.semi?.each?'checked':''}> Semi-private and group prices are per person</label>`
+    form('Prices and payments',(Cloud.on&&!Cloud.head()?F('Your name, as clients see it',`<input name="me" required maxlength="80" value="${esc(boss)}">`):'')+Object.entries(KINDS).map(([k,v])=>`<fieldset><legend>${v.name}, ${v.who}</legend><div class="two">${F('1 lesson, $',f(k,'one'))}${F(PACK+' lessons, $',f(k,'pack'))}</div></fieldset>`).join('')+`<label class="tick"><input type="checkbox" name="each" ${shop.semi?.each?'checked':''}> Semi-private and group prices are per person</label>`
       +F('Venmo username',`<input name="venmo" maxlength="60" autocapitalize="none" autocorrect="off" placeholder="Gabby-P" value="${esc(till.venmo)}">`)+`<div class="two">${F('Zelle phone or email',`<input name="zelle" maxlength="80" autocapitalize="none" autocorrect="off" value="${esc(till.zelle)}">`)}${F('Name on your Zelle',`<input name="zname" maxlength="60" value="${esc(till.name)}">`)}</div><small>Prices are public. Your Venmo and Zelle show only to people who are signed in.</small>`,'Save',f=>{
       const pr=Object.fromEntries(Object.keys(KINDS).map(k=>[k,{one:num(f[k+'-one'],0,5000,0),pack:num(f[k+'-pack'],0,5000,0),each:k!=='private'&&!!f.each}]));
       const user=f.venmo.trim().replace(/^.*venmo\.com\/(u\/)?/i,'').replace(/[?/].*$/,'').replace(/^@/,'').replace(/[^\w-]/g,'');
-      shop=pr;till={venmo:user,zelle:f.zelle.trim(),name:f.zname.trim()};Cloud.saveShop(pr,till);render();toast('Saved. Clients can see it now.')})},
-  pay(d){if(who!=='client')return;const p=P(d.id)||S.players[0],k=d.k&&cost(d.k,'pack')?d.k:cost(p.kind,'pack')?p.kind:'private',o=items();if(!o.length)return toast('Ask '+COACH+' for the price.');
+      shop=pr;till={venmo:user,zelle:f.zelle.trim(),name:f.zname.trim()};if(f.me?.trim())boss=f.me.trim();Cloud.saveShop(pr,till,f.me?.trim());render();toast('Saved. Clients can see it now.')})},
+  pay(d){if(who!=='client')return;const p=P(d.id)||S.players[0],k=d.k&&cost(d.k,'pack')?d.k:cost(p.kind,'pack')?p.kind:'private',o=items();if(!o.length)return toast('Ask '+boss+' for the price.');
     form('Pay for lessons',(S.players.length>1?F('Player',`<select name="p" id="pp">${opt(names(),p.id)}</select>`):`<input type="hidden" name="p" id="pp" value="${p.id}">`)+F('What for',`<select name="w" id="pw">${opt(o,k+'-pack')}</select>`)
       +`<div class="paybtns">${till.venmo?`<a class="btn venmo" id="vlink" data-how="Venmo" target="_blank" rel="noopener" href="${esc(venmo(k+'-pack',p))}">Pay with Venmo</a>`:''}${till.zelle?`<button type="button" class="zelle" data-how="Zelle" data-a="copyz">Pay with Zelle</button>`:''}</div>
       <div id="zsteps" class="zsteps" hidden><b>${esc(till.zelle)}</b> is copied.<ol><li>Open your bank app and tap Zelle.</li><li>Paste it in${till.name?', and check it says '+esc(till.name):''}.</li><li>Send <b id="amt">${usd(cost(k,'pack'))}</b>.</li></ol></div><input type="hidden" name="how" id="how" value=""><small>You pay in Venmo or your bank, not on this site. </small>`,'I sent the payment',f=>{
-      const[a,w]=f.w.split('-');Cloud.ask({id:uid()+uid(),pid:f.p,date:today(),msg:(items().find(x=>x[0]===f.w)||[0,''])[1]+(f.how?' by '+f.how:''),pay:w});toast('Thanks! '+COACH+' will add your lessons.')})},
+      const[a,w]=f.w.split('-');Cloud.ask({id:uid()+uid(),pid:f.p,date:today(),msg:(items().find(x=>x[0]===f.w)||[0,''])[1]+(f.how?' by '+f.how:''),pay:w});toast('Thanks! '+boss+' will add your lessons.')})},
   copyz(){navigator.clipboard?.writeText(till.zelle).catch(()=>{});$('#zsteps').hidden=false;$('#zsteps').scrollIntoView({block:'nearest'})},
   ok(d){mark();const r=S.requests.find(x=>x.id===d.id),p=P(r.pid);
     if(r.pay){const n=r.pay==='one'?1:PACK;p.total=left(p)+n;p.used=0;S.requests=S.requests.filter(x=>x!==r);return save(n+' lesson'+(n>1?'s':'')+' added for '+first(p))}
@@ -538,8 +609,10 @@ async function restore(o){
 }
 const event_ok=m=>{const b=$('[data-a=copy]');if(b)b.textContent=m};
 document.addEventListener('click',e=>{const n=e.target.closest('#dock a,.tabs a,.brand');if(n&&n.hash===location.hash)scrollTo({top:0,behavior:'smooth'});const h=e.target.closest('[data-how]');if(h)$('#how').value=h.dataset.how;const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a])A[b.dataset.a](b.dataset)});
-document.addEventListener('input',e=>{const t=e.target;if(t.id==='qm'){drafts[t.dataset.id].msg=t.value}else if(t.id==='pk'){pk=t.value;$('#picks').innerHTML=picks()}else if(t.id==='dq'){dq=t.value;$('#dlist').innerHTML=dlist()}else if(t.id==='q'){q=t.value;$('#plist').innerHTML=plist()}else if(t.type==='range')t.parentNode.querySelector('output').textContent=t.value});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.impn!==undefined){const x=imp.items[+t.dataset.impn];x.name=t.value;t.parentNode.querySelector('small').innerHTML=facts(x);return}if(t.id==='qm'){drafts[t.dataset.id].msg=t.value}else if(t.id==='pk'){pk=t.value;$('#picks').innerHTML=picks()}else if(t.id==='dq'){dq=t.value;$('#dlist').innerHTML=dlist()}else if(t.id==='q'){q=t.value;$('#plist').innerHTML=plist()}else if(t.type==='range')t.parentNode.querySelector('output').textContent=t.value});
 document.addEventListener('change',async e=>{const t=e.target;
+  if(t.dataset.imp!==undefined){imp.items[+t.dataset.imp].on=t.checked;$('#addall').textContent=addText();return}
+  if(t.id==='cfile'){const f=t.files[0];t.value='';if(f)found(()=>Bring.file(f));return}
   if(t.id==='pw'||t.id==='pp'){const p=P($('#pp').value),w=$('#pw').value;if($('#vlink'))$('#vlink').href=venmo(w,p);if($('#amt'))$('#amt').textContent=usd(cost(...w.split('-')))}
   else if(t.id==='hq'){hq=t.value;render()}
   else if(t.id==='qp'){qp=t.value;render()}else if(t.id==='dl'){dl=t.value;$('#dlist').innerHTML=dlist()}
@@ -550,20 +623,23 @@ document.addEventListener('change',async e=>{const t=e.target;
 /* ---------- news from the shared database ---------- */
 const WHY={'permission-denied':"That didn't save. Sign out and back in, then try again.",'resource-exhausted':"Today's free limit is used up. Saving works again tomorrow.",'auth/popup-blocked':'Your browser blocked the Google window. Allow pop-ups for this site, then tap again.','auth/unauthorized-domain':"Google sign-in isn't switched on for this address yet.",'auth/operation-not-allowed':"Google sign-in isn't switched on yet.",'auth/network-request-failed':'No connection. Try again in a moment.',unavailable:'No connection. Try again in a moment.'};
 function arrive(){
-  if(old&&!mem('academy-moved')&&!S.players.length){S=clean({...old,sample:false,requests:[]});mem('academy-moved','1');const n=S.players.length;save('Your '+(n===1?'player is':n+' players are')+' saved to your login',1)}
+  if(old&&Cloud.head()&&!mem('academy-moved')&&!S.players.length){S=clean({...old,sample:false,requests:[]});mem('academy-moved','1');const n=S.players.length;save('Your '+(n===1?'player is':n+' players are')+' saved to your login',1)}
   if(pend){const t=pend;pend='';try{sessionStorage.removeItem('academy-pending')}catch(e){}sync(t,true)}
 }
 if(Cloud.on)try{pend=sessionStorage.getItem('academy-pending')||''}catch(e){}
 fromLink();render();
 if(Cloud.on)Cloud.start({
-  state(s){const was=who;who=s;
-    if(['coach','client','new'].includes(s)&&(going||['','#','#signin'].includes(location.hash))){going=false;window.history.replaceState(null,'',s==='coach'?'#overview':'#me');shown=''}
-    if(s==='coach'&&was!=='coach')arrive();if(was!==s||s==='new')soft()},
+  state(s){const was=who;who=s;if(location.hash==='#coach')applying=s==='new'||applying;
+    if(['coach','client','new','asked'].includes(s)&&(going||s==='coach'&&asked||['','#','#signin'].includes(location.hash)||s==='coach'&&location.hash==='#coach')){going=false;window.history.replaceState(null,'',s==='coach'?'#overview':'#me');shown=''}
+    if(s==='coach'&&was!=='coach'){asked=null;arrive()}if(was!==s||s==='new')soft()},
   players(l,since){const c=clean({players:l,since});c.players.sort((a,b)=>a.name.localeCompare(b.name));base=new Map(JSON.parse(JSON.stringify(c.players)).map(p=>[p.id,p]));S={...c,requests:S.requests};if(who==='coach'||who==='client')soft()},
   requests(l){S.requests=clean({players:[],requests:l}).requests;if(who==='coach'||who==='client')soft()},
   signups(l){joins=l.filter(j=>str(j.email));if(who==='coach')soft()},
-  prices(d){if(d)shop=Object.fromEntries(Object.keys(KINDS).map(k=>[k,{one:num(d[k]?.one,0,5000,0),pack:num(d[k]?.pack,0,5000,0),each:!!d[k]?.each}]));if(drawn)soft()},
+  prices(d,main){if(!d)shop=main?PRICES:{};else shop=Object.fromEntries(Object.keys(KINDS).map(k=>[k,{one:num(d[k]?.one,0,5000,0),pack:num(d[k]?.pack,0,5000,0),each:!!d[k]?.each}]));if(drawn)soft()},
   till(d){till=d?{venmo:str(d.venmo),zelle:str(d.zelle),name:str(d.name)}:{};if(who==='coach'||who==='client')soft()},
+  boss(n,id){boss=n||(id?'Your coach':COACH);if(drawn)soft()},
+  coaches(l){coaches=l.filter(c=>str(c.email)).map(c=>({...c,name:str(c.name)||c.email}));if(who==='coach')soft()},
+  asked(d){asked=d;if(who==='asked')soft()},
   waiting(d){wait=d;if(who==='new')soft()},
   error(c){toast(WHY[c]||'Something went wrong. Try again.')}
 });
