@@ -25,7 +25,8 @@ function clean(o){
   if(!Array.isArray(o.lists))return null;
   const seen=new Set(['tumblr']);
   return {day:String(o.day||today()),full:(Array.isArray(o.full)?o.full:[]).map(String).slice(-800),
-    learn:Object.assign(Object.create(null),o.learn&&typeof o.learn==='object'?o.learn:{}),key:typeof o.key==='string'?o.key:'',still:o.still,seeded:!!o.seeded,music:amazon(o.music),
+    learn:Object.assign(Object.create(null),o.learn&&typeof o.learn==='object'?o.learn:{}),key:typeof o.key==='string'?o.key:'',still:o.still,seeded:!!o.seeded,
+    lessons:(Array.isArray(o.lessons)?o.lessons:[]).filter(x=>x&&typeof x.name==='string'&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&/^\d\d:\d\d$/.test(x.start)).slice(0,300).map(x=>({name:x.name.slice(0,80),place:String(x.place||'').slice(0,120),date:x.date,start:x.start,end:/^\d\d:\d\d$/.test(x.end)?x.end:'',weekly:!!x.weekly})),music:amazon(o.music),
     lists:o.lists.filter(l=>l&&Array.isArray(l.items)).map(l=>{let id=String(l.id||'');if(!id||seen.has(id))id='l'+Math.random().toString(36).slice(2,9);seen.add(id);
       return {id,name:(OLD[l.name]||String(l.name||'My list')).slice(0,60),kind:l.kind==='post'?'post':'check',items:items(l.items)}})};
 }
@@ -44,6 +45,56 @@ function streak(){
   const d=new Date();d.setHours(12,0,0,0);let n=0;
   if(!state.full.includes(stamp(d)))d.setDate(d.getDate()-1);
   while(state.full.includes(stamp(d))){n++;d.setDate(d.getDate()-1)}return n;
+}
+
+/* Lessons: "Lesson: every Tuesday 5pm-6pm Hannah @ Park from 1/5/2027" or "Lesson: 12/29 noon Kim" */
+const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const noon=s=>new Date(s+'T12:00:00'),plus=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+function readDate(s){
+  const m=s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);if(!m)return '';
+  const y=m[3]?(+m[3]<100?2000+ +m[3]:+m[3]):new Date().getFullYear();let d=new Date(y,m[1]-1,+m[2],12);
+  if(d.getMonth()!==m[1]-1)return '';if(!m[3]&&d<plus(new Date(),-60))d=new Date(y+1,m[1]-1,+m[2],12);return stamp(d);
+}
+function readTime(s,like){
+  if(/^noon$/i.test(s))return '12:00';const m=s.match(/^(\d{1,2})(?::(\d\d))?\s*(am|pm)?$/i);if(!m||+m[1]>23||+(m[2]||0)>59)return '';
+  let h=+m[1],p=(m[3]||like||'').toLowerCase();if(p&&h<=12)h=h%12+(p==='pm'?12:0);else if(!p&&h<8)h+=12;return String(h).padStart(2,'0')+':'+(m[2]||'00');
+}
+function readLesson(s){
+  const T='noon|\\d{1,2}(?::\\d\\d)?\\s*(?:am|pm)?';
+  const m=s.match(new RegExp('^(every\\s+)?([a-z]+|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?)\\s+(?:at\\s+)?('+T+')(?:\\s*(?:-|–|to)\\s*('+T+'))?\\s+(.+)$','i'));if(!m)return null;
+  let rest=m[5],from='',place='';
+  rest=rest.replace(/\s+from\s+(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\s*$/i,(_,d)=>{from=readDate(d);return ''}).replace(/\s*@\s*(.+)$/,(_,p)=>{place=p.trim();return ''});
+  let date=readDate(m[2]);
+  if(!date){const w=m[2].toLowerCase(),b=from?noon(from):noon(today());
+    if(w==='today'||w==='tomorrow')date=stamp(plus(b,w==='today'?0:1));
+    else{const k=w.length>2?DAYS.findIndex(d=>d.toLowerCase().startsWith(w)):-1;if(k<0)return null;date=stamp(plus(b,(k-b.getDay()+7)%7))}}
+  const pm=(m[4]||'').match(/am|pm/i),start=readTime(m[3],pm&&pm[0]),end=m[4]?readTime(m[4]):'';
+  return start&&rest.trim()?{name:rest.trim(),place,date,start,end,weekly:!!m[1]}:null;
+}
+const lessonsOn=day=>state.lessons.filter(x=>x.date===day||x.weekly&&x.date<day&&noon(x.date).getDay()===noon(day).getDay()).sort((a,b)=>a.start<b.start?-1:1);
+const clock=s=>{const[h,m]=s.split(':');return (h%12||12)+(m==='00'?'':':'+m)+(h<12?' AM':' PM')};
+const dayName=d=>d===today()?'Today':d===stamp(plus(noon(today()),1))?'Tomorrow':noon(d).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'});
+const lessonLine=x=>el('div',{className:'lesson'},el('b',{textContent:clock(x.start)}),el('span',{},x.name,...(x.place?[el('small',{textContent:x.place})]:[])));
+function addLessons(text){
+  let n=0;const bad=[],rest=[];
+  for(const line of text.split(/\n+/).map(s=>s.trim()).filter(Boolean)){
+    if(/^lessons? update$/i.test(line)){state.lessons=[];continue}
+    const m=line.match(/^lessons?:\s*(.+)$/i);if(!m){rest.push(line);continue}
+    const l=readLesson(m[1]);if(!l){bad.push(line);continue}
+    if(!state.lessons.some(x=>x.name===l.name&&x.date===l.date&&x.start===l.start))state.lessons.push(l);n++;
+  }
+  return{n,bad,rest};
+}
+function openLessons(){
+  openId='lessons';const inp=el('input',{type:'text',placeholder:'every Tuesday 5pm-6pm Hannah','aria-label':'Add a lesson'}),err=el('p',{role:'status'});
+  const add=el('form',{className:'addrow'},inp,el('button',{className:'dark',textContent:'Add'}));
+  add.onsubmit=e=>{e.preventDefault();const l=readLesson(inp.value.trim());if(!l){err.textContent='Write it like: every Tuesday 5pm-6pm Hannah, or 1/6 4:30pm Hannah';return}state.lessons.push(l);save();openLessons()};
+  const out=[];
+  for(let i=0;i<28;i++){const d=stamp(plus(noon(today()),i)),a=lessonsOn(d);if(!a.length)continue;
+    out.push(el('h3',{textContent:dayName(d)}),...a.map(x=>{const r=lessonLine(x);if(x.end)r.querySelector('b').textContent=clock(x.start)+' to '+clock(x.end);
+      r.append(el('button',{textContent:'Remove','aria-label':'Remove '+x.name,onclick:()=>{if(x.weekly&&!confirm('Remove '+x.name+' from every week?'))return;const old=state.lessons;state.lessons=old.filter(y=>y!==x);save();openLessons();toast('Removed',el('button',{textContent:'Undo',onclick:()=>{state.lessons=old;save();if(openId==='lessons')openLessons();else render();$('toast').hidden=true}}))}}));return r}))}
+  if(!out.length)out.push(el('p',{textContent:'No lessons in the next four weeks.'}));
+  show(el('div',{textContent:'Lessons'}),add,err,...out);
 }
 
 /* Sorting: rules, plus words learned whenever Gabby moves something */
@@ -83,6 +134,11 @@ function insert(id,t,head){
 }
 function block(l,i){let n=1;if(!l.items[i].sub)while(l.items[i+n]&&l.items[i+n].sub)n++;return n}
 function capture(raw){
+  if(/^lessons?(:| update$)/im.test(raw)){
+    const a=addLessons(raw);save();render();
+    if(a.rest.length)capture(a.rest.join('\n'));
+    toast(a.bad.length?"Couldn't read: "+a.bad[0]+'. Try: Lesson: every Tuesday 5pm-6pm Hannah':a.n===1?'Lesson added':a.n+' lessons added');return;
+  }
   if(!state.lists.length)state.lists.push({id:'todo',name:"Today's to-do",kind:'check',items:[]});
   const added=[];
   for(const line of raw.split(/\n+/).map(s=>s.trim()).filter(Boolean)){
@@ -124,6 +180,13 @@ function render(){
   $('date').textContent=new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
   const h=new Date().getHours();$('hello').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+', Gabby';
   const n=cols(),cards=[];
+  const now=lessonsOn(today()),lb=el('div',{className:'body'});
+  if(now.length)$('hello').textContent+='. '+(now.length===1?'1 lesson':now.length+' lessons')+' today.';
+  if(state.lessons.length){
+    lb.append(el('h3',{textContent:'Today'}),...(now.length?now.map(lessonLine):[el('p',{className:'none',textContent:'No lessons today.'})]));
+    let left=4;for(let i=1;i<28&&left>0;i++){const d=stamp(plus(noon(today()),i)),a=lessonsOn(d);if(a.length){lb.append(el('h3',{textContent:dayName(d)}),...a.map(lessonLine));left-=a.length}}
+  }else lb.append(el('p',{className:'none',textContent:'Nothing here yet. Tap to add.'}));
+  cards.push(floatWin('Lessons',now.length?String(now.length):'',lb,0,openLessons));
   state.lists.forEach((l,i)=>{
     const body=el('div',{className:'body'}),done=l.items.filter(x=>x.done).length;
     if(l.id==='todo'&&l.items.length){const f=el('i');f.style.width=done/l.items.length*100+'%';body.append(el('div',{className:'bar'},f))}
@@ -137,12 +200,12 @@ function render(){
     if(l.items.length>max)body.append(el('p',{className:'more',textContent:'+ '+(l.items.length-max)+' more'}));
     if(!l.items.length)body.append(el('p',{className:'none',textContent:l.id==='manifest'?'Tap to write your first manifestation.':'Nothing here yet. Tap to add.'}));
     const s=streak(),num=l.kind==='post'?String(l.items.length):done+'/'+l.items.length+(l.id==='todo'&&s?' · '+s+(s===1?' day':' days'):'');
-    cards.push(floatWin(l.name,num,body,i,()=>openList(l.id)));
+    cards.push(floatWin(l.name,num,body,i+1,()=>openList(l.id)));
   });
   const tb=el('div',{className:'body'}),pics=feeds.posts.items.filter(p=>p.img).slice(0,6);
   if(pics.length)tb.append(el('div',{className:'mosaic'},...pics.map(p=>el('img',{src:p.thumb,alt:'',loading:'lazy',draggable:false}))));
   else tb.append(el('p',{className:'none',textContent:feeds.posts.error?"Tumblr didn't load. Tap to try again.":feeds.posts.loaded?'No picture posts yet.':'Loading your Tumblr…'}));
-  cards.push(floatWin('My Tumblr','',tb,state.lists.length,()=>openTumblr('posts')));
+  cards.push(floatWin('My Tumblr','',tb,state.lists.length+1,()=>openTumblr('posts')));
   $('board').replaceChildren(...cards);
   if(focus){const f=document.querySelector(`[data-k="${CSS.escape(focus)}"]`);if(f)f.focus({preventScroll:true})}
 }
@@ -295,4 +358,17 @@ let lastCols=cols();addEventListener('resize',()=>{if(cols()!==lastCols){lastCol
 addEventListener('storage',e=>{if(e.key===KEY&&!$('dlg').open){const s=read();if(s){state=s;render()}}});
 const tick=()=>{if(!$('dlg').open&&state.day!==today())render()};
 document.addEventListener('visibilitychange',tick);setInterval(tick,30000);
-motion();render();load('posts');
+/* Calendar sync: an iPhone Shortcut opens the site with #lessons=<lines>. The part after # never leaves the browser. */
+function syncFromLink(){
+  const m=location.hash.match(/^#lessons=(.*)$/s);if(!m)return;
+  let text='';try{text=decodeURIComponent(m[1].replace(/\+/g,' '))}catch(e){}
+  history.replaceState(null,'',location.pathname+location.search);
+  const old=state.lessons,d=new Date(),now=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  const earlier=lessonsOn(today()).filter(x=>x.start<=now).map(x=>({...x,date:today(),weekly:false}));
+  state.lessons=[];const a=addLessons(text);
+  if(!a.n){state.lessons=old;toast("The calendar sync didn't find any lessons, so I kept what you had.");return}
+  for(const x of earlier)if(!state.lessons.some(y=>y.date===x.date&&y.start===x.start))state.lessons.push(x);
+  save();if($('dlg').open)$('dlg').close();render();toast(a.bad.length?a.n+' lessons synced, '+a.bad.length+" couldn't be read":a.n+' lessons synced from your calendar');
+}
+addEventListener('hashchange',syncFromLink);
+motion();render();syncFromLink();load('posts');

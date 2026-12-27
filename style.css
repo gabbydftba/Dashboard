@@ -37,6 +37,13 @@ input[type=checkbox]{flex:none;width:21px;height:21px;margin:1px 0 0;accent-colo
 .black input{accent-color:var(--pink)}
 .line span{min-width:0}
 .off span,.off textarea{text-decoration:line-through;color:var(--mute)}
+h3{font-size:14px;margin:14px 0 2px;color:var(--mute)}
+.body h3:first-child{margin-top:0}
+.lesson{display:flex;gap:12px;align-items:flex-start;padding:7px 0}
+.lesson b{flex:none;width:74px}
+.lesson span{flex:1;min-width:0;overflow-wrap:anywhere}
+.lesson small{display:block;font-size:13px;color:var(--mute)}
+.pane .lesson b{width:88px}
 .quote{background:var(--soft);border-radius:18px;padding:14px 16px;margin-top:10px;font-weight:700;overflow-wrap:anywhere}
 .more,.none{margin:8px 0 0;color:var(--mute)}
 .bar{height:8px;border-radius:9px;background:var(--soft);overflow:hidden;margin:2px 0 8px}
