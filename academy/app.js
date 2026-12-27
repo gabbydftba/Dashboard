@@ -259,6 +259,7 @@ function person(n){let p=match(n);if(!p){p=clean({players:[{id:uid(),name:n.repl
 /* calendar events that aren't a person: paydays, babysitting, court reminders, all-day events */
 const notName=x=>x.mins>=300||/\d|\b(pay ?days?|book|courts?|babysit\w*|business|client|with|birthday)\b/i.test(x.name)||words(x.name).length>4;
 function sync(text,auto){
+  text=text.replace(/^(\s*lessons? update)[ \t]*(?=lessons?:)/i,'$1\n');
   let skipped=0;const L=text.split(/\n+/).map(s=>s.trim()).filter(Boolean),bad=[],les=[],oth=[];let full=false;
   for(const l of L){
     if(/^lessons? update$/i.test(l)){full=true;continue}
