@@ -199,7 +199,7 @@ function render(){
   <nav class="tabs" aria-label="Main">${T.map(([k,n,c])=>`<a href="#${k}" ${r===k||k==='players'&&r.startsWith('player-')||k==='me'&&r.startsWith('me')?'aria-current="page"':''}><span>${n}${c!=null?`<span class="n" style="display:inline-block;padding:0 6px">${c}</span>`:''}</span></a>`).join('')}</nav>`;
   if(shown!==r){shown=r;scrollTo(0,0);const c=$('.tabs [aria-current]');if(c)c.parentNode.scrollLeft=c.offsetLeft-60}
 }
-function fromLink(){const m=location.hash.match(/^#lessons=(.*)$/s);if(!m)return;let t='';try{t=decodeURIComponent(m[1].replace(/\+/g,' '))}catch(e){}window.history.replaceState(null,'','#overview');sync(t)}
+function fromLink(){const m=location.hash.match(/^#lessons=(.*)$/s);if(!m)return;let t='';try{t=decodeURIComponent(m[1].replace(/\+/g,' '))}catch(e){}window.history.replaceState(null,'','#overview');sync(t,true)}
 addEventListener('hashchange',()=>{fromLink();if($('#dlg').open)$('#dlg').close();render()});
 
 /* ---------- forms ---------- */
@@ -247,11 +247,13 @@ const words=n=>n.toLowerCase().split(/[^a-z0-9\u00c0-\u024f]+/).filter(w=>w&&w!=
 /* Same words in any order, or a short name that fits exactly one player (Sam and Sam Lee). */
 function match(n){const a=words(n),inn=(x,y)=>x.length&&x.every(w=>y.includes(w)),same=S.players.filter(p=>{const b=words(p.name);return inn(a,b)&&inn(b,a)});if(same.length)return same[0];const near=S.players.filter(p=>{const b=words(p.name);return inn(a,b)||inn(b,a)});return near.length===1?near[0]:null}
 function person(n){let p=match(n);if(!p){p=clean({players:[{id:uid(),name:n.replace(/(^|\s)([a-z])/g,(_,a,b)=>a+b.toUpperCase()).replace(/ And /g,' and ')}]}).players[0];S.players.push(p)}else if(words(n).length>words(p.name).length)p.name=n;return p}
-function sync(text){
-  const L=text.split(/\n+/).map(s=>s.trim()).filter(Boolean),bad=[],les=[],oth=[];let full=false;
+/* calendar events that aren't a person: paydays, babysitting, court reminders, all-day events */
+const notName=x=>x.mins>=300||/\d|\b(pay ?days?|book|courts?|babysit\w*|business|client|with|birthday)\b/i.test(x.name)||words(x.name).length>4;
+function sync(text,auto){
+  let skipped=0;const L=text.split(/\n+/).map(s=>s.trim()).filter(Boolean),bad=[],les=[],oth=[];let full=false;
   for(const l of L){
     if(/^lessons? update$/i.test(l)){full=true;continue}
-    let m=l.match(/^lessons?:\s*(.+)$/i);if(m){const x=readLesson(m[1]);x?les.push(x):bad.push(l);continue}
+    let m=l.match(/^lessons?:\s*(.+)$/i);if(m){const x=readLesson(m[1]);if(!x)bad.push(l);else if(auto&&notName(x))skipped++;else les.push(x);continue}
     m=l.match(/^package:\s*(.+?),\s*(\d+)\s*of\s*(\d+)\s*used$/i);if(m){oth.push(()=>{const p=person(m[1]);p.used=+m[2];p.total=+m[3]});continue}
     m=l.match(/^done:\s*([^,]+),\s*(.+)$/i);if(m){const d=m[2].split(',').map(readDate).filter(Boolean);if(d.length){oth.push(()=>{const p=person(m[1]);for(const x of d){if(!p.log.some(y=>y.date===x))p.log.push({date:x,focus:-1,note:''});if(x<p.start)p.start=x}p.log.sort((a,b)=>a.date<b.date?1:-1)});continue}}
     m=l.match(/^client:\s*(.+)$/i);if(m){oth.push(()=>person(m[1]));continue}
@@ -259,11 +261,15 @@ function sync(text){
   }
   if(!les.length&&!oth.length)return toast("I couldn't read any lessons in that. Nothing was changed.");
   mark();if(S.sample)S={sample:false,players:[],requests:[]};
-  if(full&&les.length)for(const p of S.players){p.slots=[];p.skip=p.skip.filter(d=>d<today());p.extra=p.extra.filter(x=>x.date<today())}
+  const T=today(),d=new Date(),clk=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),courts=new Map(S.players.map(p=>[p.id,([...p.slots,...p.extra].find(x=>x.court)||{}).court||'']));
+  /* a Shortcut only sends what is still ahead, so keep the lessons that already started today */
+  const early=auto?on(T).filter(x=>x.time<=clk).map(x=>[x.p.id,{date:T,time:x.time,mins:x.mins,court:x.court}]):[];
+  if(full&&les.length)for(const p of S.players){p.slots=[];p.skip=p.skip.filter(d=>d<today());p.extra=p.extra.filter(x=>x.date<T)}
+  if(full&&les.length)for(const[id,x]of early)P(id)?.extra.push(x);
   /* longest names first, so a short name finds its full one */
-  const all=les.map(x=>({n:x.name,f(){const p=person(x.name),s={time:x.time,mins:x.mins,court:x.court};if(x.weekly){if(!p.slots.some(y=>y.day===at(x.date).getDay()&&y.time===x.time))p.slots.push({day:at(x.date).getDay(),from:x.date,...s})}else if(!p.extra.some(y=>y.date===x.date&&y.time===x.time))p.extra.push({date:x.date,...s})}})).sort((a,b)=>words(b.n).length-words(a.n).length);
+  const all=les.map(x=>({n:x.name,f(){const p=person(x.name),s={time:x.time,mins:x.mins,court:x.court||courts.get(p.id)||''};if(x.weekly){if(!p.slots.some(y=>y.day===at(x.date).getDay()&&y.time===x.time))p.slots.push({day:at(x.date).getDay(),from:x.date,...s})}else if(!p.extra.some(y=>y.date===x.date&&y.time===x.time))p.extra.push({date:x.date,...s})}})).sort((a,b)=>words(b.n).length-words(a.n).length);
   all.forEach(x=>x.f());oth.forEach(f=>f());S=clean(S);wkOff=0;
-  save(les.length+' lessons synced'+(bad.length?", but I couldn't read: "+bad[0]:''));
+  save(les.length+' lessons synced'+(skipped?', '+skipped+' other events skipped':'')+(bad.length?", but I couldn't read: "+bad[0]:''));
 }
 const A={
   sync(){form('Sync calendar',F('Paste your lesson list',`<textarea class="tall" name="t" required placeholder="Lessons update&#10;Lesson: every Tuesday 5pm-6pm Sam from 1/5/2027&#10;Package: Sam, 1 of 5 used"></textarea>`)+'<small>Names are matched to your players. Scores, goals and notes stay as they are.</small>','Sync',f=>sync(f.t))},
