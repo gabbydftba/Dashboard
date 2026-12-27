@@ -21,7 +21,7 @@ Real people sign in here with their Gmail. Their accounts and lesson history liv
 
 ## Prices and paying
 - Prices live in `site/prices` (public) and start from `PRICES` in `data.js`. The coach's Venmo and Zelle live in `site/pay` and never go in this repo.
-- Money never passes through the site. Venmo has a link that fills in the amount. Zelle has no pay link, so its button copies where to send it.
+- She asked for plain links only. The Venmo and Zelle buttons (`payLinks()`) open those companies' own sites, and that is all. Don't fill in amounts, track payments, add "I paid" steps, or connect a payment service. She adds lessons herself with Renew.
 
 ## Logins
 - Coach: decided only by the Gmail written in the live Firestore rules (`coach()` function). It works even if all data is lost.

@@ -139,11 +139,10 @@ fieldset{display:grid;gap:12px;margin:0;padding:12px 14px 14px;border:1px solid 
 /* forms */
 .cap{display:flex;align-items:center;gap:12px}.cap h2{margin-right:auto;font-size:20px}.x{position:relative;flex:none;width:44px;min-height:44px;padding:0;border-radius:50%}.x::before,.x::after{content:"";position:absolute;width:16px;height:2px;border-radius:2px;background:currentColor;transform:rotate(45deg)}.x::after{transform:rotate(-45deg)}
 .end.main{display:grid}.end.main .go{min-height:52px;font-size:17px;font-weight:600}
-.zsteps{padding:14px 16px;border:1px solid #9358e4;border-radius:10px;background:#1b1030}.zsteps ol{display:grid;gap:4px;margin-top:8px;padding-left:20px;list-style:decimal}
 .quick .go,.quick .end button{min-height:46px}.head>.go{min-height:46px}
 @media(max-width:600px){dialog{width:100%;max-width:100%;max-height:92dvh;margin:auto 0 0;border-width:1px 0 0;border-radius:18px 18px 0 0}dialog form{padding:18px 18px calc(18px + env(safe-area-inset-bottom))}dialog[open]{animation:up .2s ease-out}.end.main{position:sticky;bottom:calc(-18px - env(safe-area-inset-bottom));margin:0 -18px calc(-18px - env(safe-area-inset-bottom));padding:12px 18px calc(18px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}}
 @keyframes up{from{transform:translateY(40px);opacity:.4}}
-.end.main{justify-content:stretch}.end.main .go{width:100%}.paybtns button{min-height:50px;font-size:16px;color:#fff}.doing button{white-space:normal;line-height:1.2}
+.end.main{justify-content:stretch}.end.main .go{width:100%}.paybtns p{margin-top:2px;font-size:14px}.paybtns b{color:var(--ink);overflow-wrap:anywhere}.paybtns button{min-height:50px;font-size:16px;color:#fff}.doing button{white-space:normal;line-height:1.2}
 .stats.three div{border-top:0!important;border-left:1px solid var(--line)!important}.stats.three div:first-child{border-left:0!important}
 @media(max-width:959px){.slot{grid-template-columns:1fr auto;padding:14px 16px;column-gap:12px}.slot>*{grid-column:1}.slot button{grid-column:2;grid-row:1/span 3;align-self:center;margin:0!important}.slot a{font-size:16px;font-weight:600}}
 /* packages on Home */
