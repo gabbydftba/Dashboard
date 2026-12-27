@@ -22,7 +22,7 @@ const isD=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v), isT=v=>typeof v==
 const spot=x=>({time:x.time,mins:num(x.mins,15,240,60),court:str(x.court)});
 function clean(o){
   if(!o||!Array.isArray(o.players))return null;
-  return{sample:!!o.sample,players:o.players.filter(p=>p&&str(p.name)).map(p=>({
+  return{sample:!!o.sample,since:isD(o.since)?o.since:'',players:o.players.filter(p=>p&&str(p.name)).map(p=>({
     id:/^[a-z0-9]+$/.test(p.id)?p.id:uid(),name:str(p.name),age:num(p.age,3,110,''),track:PLANS[p.track]?p.track:'none',contact:str(p.contact),start:isD(p.start)?p.start:today(),
     total:num(p.total,0,500,0),used:num(p.used,0,500,0),
     slots:arr(p.slots).filter(x=>x&&isT(x.time)).map(x=>({day:num(x.day,0,6,1),from:isD(x.from)?x.from:'',...spot(x)})),
@@ -74,6 +74,8 @@ const logged=x=>x.p.log.some(l=>l.date===x.date);
 const covers=p=>{let n=left(p),d='';if(!n)return'';for(let i=0;i<370;i++)for(const x of on(add(today(),i),p))if(!logged(x)){d=x.date;if(!--n)return d}return''};
 const packLine=p=>p.total?left(p)+' of '+p.total+' left':'No package';
 /* has a lesson coming up, or had one in the last 45 days */
+/* taught since the first sync but not logged, so the package hasn't counted it yet */
+function unlogged(){const o=[];if(!S.since)return o;for(let d=add(today(),-1),n=0;d>=S.since&&n<90;d=add(d,-1),n++)o.push(...on(d).filter(x=>!logged(x)&&!x.p.skip.includes(d)));return o}
 const active=p=>next(p,1).length>0||p.log.some(l=>gap(l.date,today())<=45);
 const due=p=>active(p)&&gap(p.sent||p.start,today())>=30;
 const streak=p=>{const d=new Set([...p.practice,...p.log.map(l=>l.date)]);let n=0,c=today();if(!d.has(c))c=add(c,-1);while(d.has(c)){n++;c=add(c,-1)}return n};
@@ -127,6 +129,7 @@ function overview(){
   <div class="stats"><div><b>${td.length}</b><small>Lessons today</small></div><div><b>${wk}</b><small>Next 7 days</small></div><div><b>${S.players.length}</b><small>Players</small></div><div><b>${du.length}</b><small>Updates due</small></div></div>
   <div class="cols"><div class="stackd">
   ${box('Today',td.length?td.map(x=>`<div class="row"><span class="time">${clock(x.time)}</span>${av(x.p)}<div class="main"><a href="#player-${x.p.id}"><b>${esc(x.p.name)}</b></a><small>${lvl(x.p).name} · ${x.mins} min${x.court?' · '+esc(x.court):''}</small></div>${logged(x)?tag('Done','#3fb950'):`<button data-a="log" data-id="${x.p.id}" data-d="${x.date}">Log lesson</button>`}</div>`).join(''):empty('No lessons today.'))}
+  ${(u=>u.length?box('Not logged yet<span class="n">'+u.length+'</span>',u.map(x=>`<div class="row"><div class="main"><a href="#player-${x.p.id}"><b>${esc(x.p.name)}</b></a><small>${dayOf(x.date)}, ${clock(x.time)}</small></div><button class="quiet" data-a="miss" data-id="${x.p.id}" data-d="${x.date}">Didn't happen</button><button data-a="log" data-id="${x.p.id}" data-d="${x.date}">Log</button></div>`).join('')):'')(unlogged())}
   ${box('Progress updates due',du.length?du.map(p=>`<div class="row">${av(p)}<div class="main"><b>${esc(p.name)}</b><small>${p.sent?'Last sent '+nice(p.sent):'None sent yet'}</small></div><button data-a="report" data-id="${p.id}">Write update</button></div>`).join(''):empty('Everyone is up to date.'))}
   </div><div class="stackd">
   ${box('Requests'+(S.requests.length?`<span class="n">${S.requests.length}</span>`:''),S.requests.length?S.requests.map(r=>{const p=P(r.pid);return p?`<div class="pad" style="border-bottom:1px solid #21262d"><b>${esc(p.name)}</b> can't make ${dayOf(r.date)}<p class="dim">${esc(r.msg)}</p><div style="display:flex;gap:8px;margin-top:10px"><button class="go" data-a="ok" data-id="${r.id}">Cancel that lesson</button><button data-a="no" data-id="${r.id}">Dismiss</button></div></div>`:''}).join(''):empty('No open requests.'))}
@@ -273,12 +276,17 @@ function sync(text,auto){
   mark();if(S.sample)S={sample:false,players:[],requests:[]};
   const T=today(),d=new Date(),clk=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),courts=new Map(S.players.map(p=>[p.id,([...p.slots,...p.extra].find(x=>x.court)||{}).court||'']));
   /* a Shortcut only sends what is still ahead, so keep the lessons that already started today */
-  const early=auto?on(T).filter(x=>x.time<=clk).map(x=>[x.p.id,{date:T,time:x.time,mins:x.mins,court:x.court}]):[];
-  if(full&&les.length)for(const p of S.players){p.slots=[];p.skip=p.skip.filter(d=>d<today());p.extra=p.extra.filter(x=>x.date<T)}
+  const past=les.some(x=>!x.weekly&&x.date<T),early=auto&&!past?on(T).filter(x=>x.time<=clk).map(x=>[x.p.id,{date:T,time:x.time,mins:x.mins,court:x.court}]):[];
+  if(full&&les.length)for(const p of S.players){p.slots=[];p.skip=p.skip.filter(d=>d<today());p.extra=past?[]:p.extra.filter(x=>x.date<T)}
   if(full&&les.length)for(const[id,x]of early)P(id)?.extra.push(x);
   /* longest names first, so a short name finds its full one */
   const all=les.map(x=>({n:x.name,f(){const p=person(x.name),s={time:x.time,mins:x.mins,court:x.court||courts.get(p.id)||''};if(x.weekly){if(!p.slots.some(y=>y.day===at(x.date).getDay()&&y.time===x.time))p.slots.push({day:at(x.date).getDay(),from:x.date,...s})}else if(!p.extra.some(y=>y.date===x.date&&y.time===x.time))p.extra.push({date:x.date,...s})}})).sort((a,b)=>words(b.n).length-words(a.n).length);
-  all.forEach(x=>x.f());oth.forEach(f=>f());S=clean(S);wkOff=0;
+  all.forEach(x=>x.f());oth.forEach(f=>f());
+  /* anything before the first sync is history: shown as taught, without touching the package count */
+  S.since=S.since||T;
+  for(const p of S.players){for(const x of p.extra)if(x.date<S.since&&!p.log.some(l=>l.date===x.date)){p.log.push({date:x.date,focus:-1,note:''});if(x.date<p.start)p.start=x.date}
+    p.extra=p.extra.filter(x=>x.date>=S.since);p.log.sort((a,b)=>a.date<b.date?1:-1)}
+  S=clean(S);wkOff=0;
   save(les.length+' lessons synced'+(skipped?', '+skipped+' other events skipped':'')+(bad.length?", but I couldn't read: "+bad[0]:''));
 }
 const A={
@@ -303,6 +311,7 @@ const A={
   skip(d){const p=P(d.id),one=p.extra.some(x=>x.date===d.d);form('Cancel '+dayOf(d.d)+'?',`<p>${esc(p.name)}. No lesson is taken from the package.</p>`+(one?'':F('Cancel',`<select name="r"><option value="o">Only this date</option><option value="a">Every ${DAYS[at(d.d).getDay()]} from now on</option></select>`)),'Cancel lesson',f=>{mark();const q=P(p.id);if(one)q.extra=q.extra.filter(x=>x.date!==d.d);else if(f.r==='a')q.slots=q.slots.filter(x=>x.day!==at(d.d).getDay());else q.skip.push(d.d);save('Lesson cancelled')})},
   ask(d){const p=P(d.id);form("Can't make "+dayOf(d.d),F('Message to your coach',`<textarea name="m" maxlength="500" placeholder="A time that works better"></textarea>`),'Send request',f=>{mark();S.requests.push({id:uid(),pid:p.id,date:d.d,msg:f.m.trim()});save('Request added to the coach dashboard')})},
   ok(d){mark();const r=S.requests.find(x=>x.id===d.id),p=P(r.pid);if(p.extra.some(x=>x.date===r.date))p.extra=p.extra.filter(x=>x.date!==r.date);else p.skip.push(r.date);S.requests=S.requests.filter(x=>x!==r);save('Lesson cancelled. Add a new time in Schedule.')},
+  miss(d){mark();P(d.id).skip.push(d.d);save('Marked as not taught')},
   no(d){mark();S.requests=S.requests.filter(x=>x.id!==d.id);save('Request dismissed')},
   practice(d){mark();const p=P(d.id),t=today();p.practice=p.practice.includes(t)?p.practice.filter(x=>x!==t):[...p.practice,t];save(p.practice.includes(t)?'Nice work. Practice saved.':'Practice removed')},
   report(d){const p=P(d.id);form('Update for '+first(p),F('Period',`<select id="per" data-id="${p.id}"><option value="1">1 month</option><option value="3">3 months</option></select>`)+F('Message, edit anything',`<textarea class="tall" id="rep">${esc(reportText(p,1))}</textarea>`)+`<div class="end" style="justify-content:flex-start"><button type="button" data-a="copy">Copy</button>${navigator.share?'<button type="button" data-a="share">Text or email it</button>':''}</div><small>After you send it, mark it as sent to restart the 30-day reminder.</small>`,'Mark as sent',()=>{mark();P(p.id).sent=today();save('Marked as sent')})},
