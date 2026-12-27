@@ -5,6 +5,7 @@ const stamp=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.
 const today=()=>stamp(new Date());
 const copy=o=>JSON.parse(JSON.stringify(o));
 
+const THEMES={leopard:['Leopard','#e0b27c'],y2k:['Y2K','#4f8fd6'],planner:['Planner','#f8f0df'],scrapbook:['Scrapbook','#b7ab9c']};
 /* Earlier default names had emojis; show the clean ones */
 const OLD={"💖 Today's to-do":"Today's to-do","💸 Things I want money for":"Things I want money for","✨ Manifestations":"Manifestations","💬 Captions and T-shirts":"Captions and T-shirts","👗 Clothes I need":"Clothes I need","🛒 Grocery":"Grocery"};
 /* Amazon Music: turns a share link or embed code into Amazon's own player address */
@@ -25,7 +26,7 @@ function clean(o){
   if(!Array.isArray(o.lists))return null;
   const seen=new Set(['tumblr']);
   return {day:String(o.day||today()),full:(Array.isArray(o.full)?o.full:[]).map(String).slice(-800),
-    learn:Object.assign(Object.create(null),o.learn&&typeof o.learn==='object'?o.learn:{}),key:typeof o.key==='string'?o.key:'',still:o.still,seeded:!!o.seeded,
+    learn:Object.assign(Object.create(null),o.learn&&typeof o.learn==='object'?o.learn:{}),key:typeof o.key==='string'?o.key:'',still:o.still,theme:THEMES[o.theme]?o.theme:'leopard',seeded:!!o.seeded,
     lessons:(Array.isArray(o.lessons)?o.lessons:[]).filter(x=>x&&typeof x.name==='string'&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&/^\d\d:\d\d$/.test(x.start)).slice(0,300).map(x=>({name:x.name.slice(0,80),place:String(x.place||'').slice(0,120),date:x.date,start:x.start,end:/^\d\d:\d\d$/.test(x.end)?x.end:'',weekly:!!x.weekly})),music:amazon(o.music),
     lists:o.lists.filter(l=>l&&Array.isArray(l.items)).map(l=>{let id=String(l.id||'');if(!id||seen.has(id))id='l'+Math.random().toString(36).slice(2,9);seen.add(id);
       return {id,name:(OLD[l.name]||String(l.name||'My list')).slice(0,60),kind:l.kind==='post'?'post':'check',items:items(l.items)}})};
@@ -318,6 +319,12 @@ function openTumblr(kind){
   show(el('a',{href:'https://'+BLOG+'.tumblr.com/',target:'_blank',rel:'noopener',textContent:BLOG}),...out);
 }
 
+function applyTheme(){document.body.dataset.theme=state.theme;document.querySelector('meta[name=theme-color]').content=THEMES[state.theme][1]}
+function openThemes(){
+  openId='themes';
+  show(el('div',{textContent:'Pick a theme'}),el('div',{className:'themes'},...Object.entries(THEMES).map(([k,v])=>el('button',{'aria-pressed':String(state.theme===k),onclick:()=>{state.theme=k;applyTheme();save();openThemes()}},el('span',{className:'swatch sw-'+k}),v[0]))));
+}
+$('theme').onclick=openThemes;
 function openSettings(){
   openId='settings';const box=el('textarea',{className:'box',rows:4,id:'code'}),msg=el('p',{role:'status'});
   const get=el('button',{textContent:'Get my code',onclick:async()=>{
@@ -327,7 +334,7 @@ function openSettings(){
     let o=null;try{o=clean(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(box.value.trim()),c=>c.charCodeAt(0)))))}catch(e){}
     if(!o){msg.textContent="That code didn't work. Copy the whole code and try again.";return}
     if(!confirm('Replace the lists on this device with the ones in this code?'))return;
-    o.key=state.key;o.seeded=true;state=o;save();$('dlg').close();toast('Your lists are loaded')}});
+    o.key=state.key;o.seeded=true;state=o;save();applyTheme();$('dlg').close();toast('Your lists are loaded')}});
   show(el('div',{textContent:'Move my lists'}),el('p',{textContent:'Get your code here, then paste it into this same box on your other device or website and load it. Keep the code private, because it holds everything in your lists.'}),el('label',{htmlFor:'code',textContent:'Your code'}),box,el('div',{className:'foot'},get,put),msg);
 }
 
@@ -371,4 +378,5 @@ function syncFromLink(){
   save();if($('dlg').open)$('dlg').close();render();toast(a.bad.length?a.n+' lessons synced, '+a.bad.length+" couldn't be read":a.n+' lessons synced from your calendar');
 }
 addEventListener('hashchange',syncFromLink);
-motion();render();syncFromLink();load('posts');
+{const q=new URLSearchParams(location.search).get('theme');if(q&&THEMES[q]){state.theme=q;save()}}
+applyTheme();motion();render();syncFromLink();load('posts');
