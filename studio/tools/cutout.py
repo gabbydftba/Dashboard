@@ -114,16 +114,20 @@ def main(model):
     os.makedirs(OUT, exist_ok=True); model = Model(model)
     try: old = {x['from']: x for x in json.load(open(LIST))['designs']}
     except Exception: old = {}
-    files = sorted((f for f in os.listdir(SRC) if f.lower().endswith(KINDS)), key=lambda f: [int(t) if t.isdigit() else t.lower() for t in re.split(r'(\d+)', f)])
+    # pictures can sit right in designs/ or in a folder inside it; a folder is a named drop
+    files = sorted((os.path.relpath(os.path.join(d, f), SRC) for d, _, fs in os.walk(SRC) for f in fs if f.lower().endswith(KINDS)),
+                   key=lambda f: [int(t) if t.isdigit() else t.lower() for t in re.split(r'(\d+)', f)])
+    import datetime; today = datetime.date.today().isoformat()
+    def drop(f): return os.path.dirname(f) or old.get(f, {}).get('drop') or today
     done, bad = [], []
     for f in files:
         raw = open(os.path.join(SRC, f), 'rb').read(); tag = hashlib.sha1(VERSION.encode() + f.encode() + raw).hexdigest()[:10]
-        if old.get(f, {}).get('id') == tag and os.path.exists(os.path.join(OUT, old[f]['file'])): done.append(old[f]); continue
+        if old.get(f, {}).get('id') == tag and os.path.exists(os.path.join(OUT, old[f]['file'])): done.append(dict(old[f], drop=drop(f))); continue
         print(f)
         try: im, off = cut(load(os.path.join(SRC, f)), f, model)
         except Exception as e: print('    could not read:', e); bad.append(f); continue
         im.thumbnail((SIDE, SIDE), Image.LANCZOS); out = tag + '.webp'; im.save(os.path.join(OUT, out), quality=88, alpha_quality=95, method=6)
-        done.append({'id': tag, 'from': f, 'file': out, 'w': im.width, 'h': im.height, 'cut': off})
+        done.append({'id': tag, 'from': f, 'file': out, 'w': im.width, 'h': im.height, 'cut': off, 'drop': drop(f)})
     # new uploads go on the end, so the collage doesn't reshuffle
     rank = {k: i for i, k in enumerate(old)}; done.sort(key=lambda x: rank.get(x['from'], 1e9))
     os.makedirs(THUMB, exist_ok=True)

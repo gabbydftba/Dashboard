@@ -20,10 +20,10 @@
   function items(designs) {
     var list = designs.map(function (d) {
       var size = /\bbig\b/i.test(d.from) ? 1.3 : /\bsmall\b/i.test(d.from) ? 0.7 : 1;
-      var name = d.from.replace(/\.[a-z0-9]+$/i, '').replace(/\b(big|small|keep)\b/gi, '').replace(/\s+/g, ' ').trim()
+      var name = d.from.split('/').pop().replace(/\.[a-z0-9]+$/i, '').replace(/\b(big|small|keep)\b/gi, '').replace(/\s+/g, ' ').trim()
         .replace(/\b\w/g, function (c) { return c.toUpperCase(); });
       var kind = /patch|badge/i.test(name) ? 'Patch' : /wordmark|arc/i.test(name) ? 'Wordmark' : /mascot/i.test(name) ? 'Character' : 'Logo';
-      return { src: 'thumbs/' + d.file, full: 'cutouts/' + d.file, alt: name + ', design by Gabby Poux', name: name, kind: kind, size: size, zoom: true };
+      return { drop: d.drop || '', src: 'thumbs/' + d.file, full: 'cutouts/' + d.file, alt: name + ', design by Gabby Poux', name: name, kind: kind, size: size, zoom: true };
     });
     // until there are enough designs, the 3D objects keep things full
     for (var i = 0; list.length < 9; i++) {
@@ -109,7 +109,40 @@
     }
   }
 
-  function go(designs) { (gallery ? buildGallery : buildScreen)(items(designs)); }
+  // a drop is one batch of uploads: a folder name, or the day they went up
+  function dropName(id) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(id)) return id;
+    return new Date(id + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  }
+  function buildDrops(designs) {
+    var host = document.getElementById('drops'); if (!host) return;
+    var groups = {};
+    designs.forEach(function (d) { var k = d.drop || ''; if (!k) return; (groups[k] = groups[k] || []).push(d); });
+    var keys = Object.keys(groups).sort().reverse();
+    if (!keys.length) { host.parentNode.hidden = true; return; }
+    keys.forEach(function (k) {
+      var a = document.createElement('a');
+      a.className = 'drop'; a.href = 'gallery.html?drop=' + encodeURIComponent(k);
+      a.innerHTML = '<span class="covers"></span><span class="name"></span><span class="kind"></span>';
+      groups[k].slice(0, 3).forEach(function (d) { var i = new Image(); i.src = 'thumbs/' + d.file; i.alt = ''; i.loading = 'lazy'; a.querySelector('.covers').appendChild(i); });
+      a.querySelector('.name').textContent = 'Drop · ' + dropName(k);
+      a.querySelector('.kind').textContent = groups[k].length + (groups[k].length === 1 ? ' piece' : ' pieces');
+      host.appendChild(a);
+    });
+  }
+
+  function go(designs) {
+    var only = new URLSearchParams(location.search).get('drop');
+    if (gallery && only) {
+      designs = designs.filter(function (d) { return d.drop === only; });
+      var h = document.querySelector('.g-intro h1'); if (h) h.textContent = dropName(only);
+      var k = document.querySelector('.g-intro .kicker'); if (k) k.textContent = 'Drop · Gabby Poux';
+      document.title = 'Drop: ' + dropName(only) + ' · Gabby Poux';
+      var dr = document.getElementById('drops'); if (dr) dr.parentNode.hidden = true;
+      var all = document.querySelector('.shop-head h2'); if (all) all.textContent = 'In this drop';
+    } else if (gallery) buildDrops(designs);
+    (gallery ? buildGallery : buildScreen)(items(designs));
+  }
   fetch('designs.json', { cache: 'no-cache' })
     .then(function (r) { return r.ok ? r.json() : { designs: [] }; })
     .then(function (j) { go(j.designs || []); })

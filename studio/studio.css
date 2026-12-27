@@ -162,3 +162,20 @@ body.gallery .rows{gap:0;padding-bottom:clamp(30px,6vh,60px)}
 .card .kind{display:block;margin-top:2px;font-size:13px;color:#888}
 .viewer figure{display:grid;justify-items:center;gap:14px}
 .viewer figcaption{font-weight:700;letter-spacing:.04em}
+
+/* drops */
+.drops{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:clamp(14px,2.4vw,28px)}
+.drop{color:#111;text-decoration:none}
+.drop .covers{display:flex;align-items:center;justify-content:center;gap:4%;aspect-ratio:16/9;background:#f4f3f0;border-radius:14px;padding:6%;overflow:hidden}
+.drop .covers img{flex:1;min-width:0;max-height:100%;object-fit:contain}
+.drop:hover .covers{background:#eceae4}
+.drop .name{display:block;margin-top:12px;font-weight:700;font-size:15px}
+.drop .kind{display:block;margin-top:2px;font-size:13px;color:#888}
+.g-foot a{color:#888}
+/* add page */
+.add{max-width:620px;padding:clamp(40px,8vh,90px) clamp(18px,4vw,48px)}
+.add h1{font-family:var(--display);font-size:clamp(36px,8vw,72px);line-height:.92;letter-spacing:-.03em;margin:10px 0 18px}
+.add ol{margin:22px 0 28px 1.2em;line-height:1.6;font-size:17px}
+.add li{margin-bottom:10px}
+.big-btn{display:inline-block;background:#111;color:#fff;text-decoration:none;font-weight:700;padding:16px 26px;border-radius:99px;font-size:17px}
+.add .tip{margin-top:26px;color:#666;font-size:15px;line-height:1.55}
