@@ -108,3 +108,30 @@ body{font-family:var(--body);color:var(--ink);overflow:hidden;background:#8ec0f5
   .cloud,.layer,.badge,.float{animation:none}
   .layer{overflow-x:auto}
 }
+
+/* home buttons */
+.foot .ghost{background:rgba(255,255,255,.7)}
+.foot .enter{background:var(--pink)}
+
+/* ---------- the white studio room ---------- */
+body.gallery{overflow-x:hidden;overflow-y:auto;background:#fff;color:#111}
+.g-top{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;
+  padding:max(16px,env(safe-area-inset-top)) clamp(18px,4vw,48px) 16px;background:rgba(255,255,255,.88);backdrop-filter:blur(8px);
+  font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+.g-top a{color:#111;text-decoration:none}
+.g-mail{border:1.5px solid #111;padding:8px 14px;border-radius:99px}
+.g-intro{padding:clamp(40px,10vh,110px) clamp(18px,4vw,48px) clamp(24px,6vh,60px);max-width:900px}
+.kicker{font-size:12px;letter-spacing:.3em;text-transform:uppercase;color:#888}
+.g-intro h1{font-family:var(--display);font-size:clamp(40px,9vw,110px);line-height:.9;letter-spacing:-.03em;margin:10px 0 14px}
+.note{color:#666;font-size:15px}
+.rows{display:flex;flex-direction:column;gap:clamp(48px,9vh,110px);padding-bottom:clamp(60px,12vh,140px);overflow:hidden}
+.row{height:clamp(170px,30vh,340px);position:relative}
+.row .layer{position:relative;inset:auto;height:100%;align-items:center}
+.row .item{height:100%;margin-right:clamp(70px,12vw,200px)}
+.row .item img{filter:drop-shadow(0 18px 24px rgba(0,0,0,.12))}
+.row.reverse .layer{animation-direction:reverse}
+.row:hover .layer{animation-play-state:paused}
+.g-foot{padding:30px clamp(18px,4vw,48px) max(30px,env(safe-area-inset-bottom));border-top:1px solid #eee;color:#888;font-size:13px}
+body.gallery .viewer{background:rgba(255,255,255,.94)}
+body.gallery .close{background:#111;color:#fff;box-shadow:none}
+@media (prefers-reduced-motion:reduce){.row{overflow-x:auto}}
