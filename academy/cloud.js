@@ -4,6 +4,7 @@
 
    players/{id}    one player, plus emails:[the Google addresses that may open it]
    requests/{id}   "can't make it" notes from a client
+   site/prices     what lessons cost, public. site/pay: the coach's Venmo and Zelle, signed-in people only
    signups/{uid}   someone who signed in but isn't connected to a player yet
    meta/app        {v: data version, since: first calendar sync}
    backups/{day}   daily copy, kept 30 days                                                      */
@@ -26,6 +27,7 @@ const Cloud=(()=>{
       const x=a.initializeApp(CLOUD);auth=au.getAuth(x);
       db=fs.initializeFirestore(x,{ignoreUndefinedProperties:true,localCache:fs.persistentLocalCache({tabManager:fs.persistentMultipleTabManager()})});
     }catch(e){console.warn(e);return h.state('offline')}
+    fs.onSnapshot(doc('site','prices'),d=>h.prices(d.exists()?d.data():null),e=>console.warn(e));
     au.onAuthStateChanged(auth,u=>enter(u).catch(e=>{console.warn(e);h.state('offline')}));
   }
   async function enter(u){
@@ -38,6 +40,7 @@ const Cloud=(()=>{
     if(user!==u)return;
     try{localStorage.setItem('academy-role',u.uid+':'+role)}catch(x){}
     if(role==='coach'&&(meta.v||0)>V)return h.state('old');
+    watch(doc('site','pay'),d=>h.till(d.exists()?d.data():null));
     if(role==='coach')await coach();else client();
   }
   const watch=(q,fn,bad=say)=>stops.push(fs.onSnapshot(q,{includeMetadataChanges:true},fn,bad));
@@ -134,6 +137,7 @@ const Cloud=(()=>{
     },
     practice:(id,d,yes)=>fs.updateDoc(doc('players',id),{practice:yes?fs.arrayUnion(d):fs.arrayRemove(d)}).catch(say),
     ask:r=>{const{id,...x}=r;return fs.setDoc(doc('requests',id),{...x,email:email()}).catch(say)},
+    saveShop:(p,t)=>{fs.setDoc(doc('site','prices'),p).catch(say);fs.setDoc(doc('site','pay'),t).catch(say)},
     join:player=>fs.setDoc(doc('signups',user.uid),{email:email(),name:(user.displayName||'').slice(0,80),player:player.slice(0,80),date:day(0)}).catch(say),
     joined:id=>fs.deleteDoc(doc('signups',id)).catch(say)
   };

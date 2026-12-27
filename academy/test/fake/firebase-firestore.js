@@ -9,12 +9,12 @@ const canon=x=>C(x,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromE
 const val=(v,o)=>v?.$add?[...(o||[]),...v.$add.filter(x=>!(o||[]).some(y=>canon(y)===canon(x)))]:v?.$cut?(o||[]).filter(y=>!v.$cut.some(x=>canon(x)===canon(y))):v?.$t?Date.now():v;
 const mine=p=>me()&&p&&(p.emails||[]).includes(mail());
 function read(c,id,d,list){if(coach())return;
-  if(c==='players'&&mine(d))return;if(c==='requests'&&me()&&d&&d.email===mail())return;if(c==='signups'&&!list&&me()?.uid===id)return;no()}
+  if(c==='site'&&(id==='prices'||me()))return;if(c==='players'&&mine(d))return;if(c==='requests'&&me()&&d&&d.email===mail())return;if(c==='signups'&&!list&&me()?.uid===id)return;no()}
 function write(c,id,was,now,db){
   if(c==='signups'&&now&&!coach()||c==='signups'&&now&&me()?.uid===id){if(me()?.uid!==id||now.email!==mail()||Object.keys(now).some(k=>!['email','name','player','date'].includes(k)))no();return}
   if(coach())return;
   if(c==='players'&&was&&now&&mine(was)){const ch=[...new Set([...Object.keys(was),...Object.keys(now)])].filter(k=>canon(was[k])!==canon(now[k]));if(ch.every(k=>k==='practice'))return}
-  if(c==='requests'&&!was&&now&&now.email===mail()&&mine(db.players?.[now.pid])&&Object.keys(now).every(k=>['pid','date','msg','email'].includes(k)))return;
+  if(c==='requests'&&!was&&now&&now.email===mail()&&mine(db.players?.[now.pid])&&Object.keys(now).every(k=>['pid','date','msg','email','pay'].includes(k)))return;
   no();
 }
 function commit(ops){const db=load();for(const o of ops){const t=db[o.c]=db[o.c]||{},was=t[o.id];let now=null;

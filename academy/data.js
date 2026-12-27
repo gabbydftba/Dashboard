@@ -1,7 +1,21 @@
 /* Content you can edit by hand: academy name, lesson plans, free training, sample players.
    This repository is public. Never put real client details in this file. */
-const ACADEMY = 'Gabby P Tennis';
+const ACADEMY = 'Gabby Tennis';
 const COACH = 'Gabby P';
+
+/* Lesson types and starting prices. Every lesson is 1 hour. 0 shows "Ask Gabby P for the price".
+   Once the coach saves prices in the app (Prices > Edit), those are used instead of these. */
+const PACK = 5;
+const KINDS = {
+  private: { name: 'Private', who: '1 person' },
+  semi: { name: 'Semi-private', who: '2 people' },
+  group: { name: 'Group', who: '3 or more people' }
+};
+const PRICES = {
+  private: { one: 80, pack: 375, each: false },
+  semi: { one: 0, pack: 0, each: false },
+  group: { one: 0, pack: 0, each: false }
+};
 
 /* Home page slideshow. To use your own pictures, upload them to the photos folder and change the file names here.
    photo = the picture, phone = an optional taller one for phones, title and text = the words on top (leave title out for a plain photo). */

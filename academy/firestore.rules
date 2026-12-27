@@ -25,10 +25,11 @@ service cloud.firestore {
     match /requests/{id} {
       allow read: if coach() || (signedIn() && resource.data.email == email());
       allow create: if coach() || (signedIn()
-        && request.resource.data.keys().hasOnly(['pid', 'date', 'msg', 'email'])
+        && request.resource.data.keys().hasOnly(['pid', 'date', 'msg', 'email', 'pay'])
         && request.resource.data.email == email()
         && request.resource.data.date is string && request.resource.data.date.size() == 10
         && request.resource.data.msg is string && request.resource.data.msg.size() <= 500
+        && request.resource.data.get('pay', 'one') in ['one', 'pack']
         && request.resource.data.pid is string
         && connected(get(/databases/$(database)/documents/players/$(request.resource.data.pid))));
       allow update, delete: if coach();
@@ -43,6 +44,11 @@ service cloud.firestore {
         && request.resource.data.name is string && request.resource.data.name.size() <= 80
         && request.resource.data.player is string && request.resource.data.player.size() <= 80
         && request.resource.data.date is string && request.resource.data.date.size() == 10;
+    }
+    // Prices are public. Where to send money is for signed-in people only.
+    match /site/{id} {
+      allow read: if id == 'prices' || signedIn();
+      allow write: if coach();
     }
     match /meta/{id} { allow read, write: if coach(); }
     match /backups/{id} { allow read, write: if coach(); }

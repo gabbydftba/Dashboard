@@ -20,24 +20,27 @@ const lvl=p=>PLANS[p.track]||{name:'Level not set'};
 const str=(v,d='')=>typeof v==='string'?v.slice(0,2000):d, arr=v=>Array.isArray(v)?v:[], num=(v,a,b,d)=>Number.isFinite(+v)&&v!==''&&v!==null?Math.min(b,Math.max(a,+v)):d;
 const okId=v=>typeof v==='string'&&/^[A-Za-z0-9]{1,40}$/.test(v), mails=v=>[...new Set(arr(v).map(x=>str(x).trim().toLowerCase()).filter(x=>/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(x)))].slice(0,8);
 const isD=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v), isT=v=>typeof v==='string'&&/^\d\d:\d\d$/.test(v);
-const spot=x=>({time:x.time,mins:num(x.mins,15,240,60),court:str(x.court)});
+const kindOf=x=>KINDS[x.kind]?{kind:x.kind}:{};
+const spot=x=>({time:x.time,mins:num(x.mins,15,240,60),court:str(x.court),...kindOf(x)});
+/* "Evie and Laura" is two people, "Ana, Ben and Cy" is three */
+const guessKind=n=>{const c=n.split(/\s*(?:,|&|\band\b)\s*/i).filter(Boolean).length;return c>2?'group':c===2?'semi':'private'};
 /* ratings: UTR 1 to 16.5, ALTA level AA to C with a flight number, USTA NTRP 1.5 to 7.0 with C (computer) or S (self) */
 function rate(o){o=o||{};const u=String(o.utr??'').trim(),a=String(o.alta??'').toUpperCase().replace(/[^A-C0-9]/g,''),n=String(o.ntrp??'').trim();
   return{utr:/^\d{1,2}(\.\d{1,2})?$/.test(u)&&+u>=1&&+u<=16.5?u:'',alta:/^(AA|A|B|C)([1-9]|10)?$/.test(a)?a:'',ntrp:/^\d(\.[05])?$/.test(n)&&+n>=1.5&&+n<=7?(+n).toFixed(1):'',ntrpType:/^[CS]$/.test(o.ntrpType)?o.ntrpType:''}}
 function clean(o){
   if(!o||!Array.isArray(o.players))return null;
   return{sample:!!o.sample,since:isD(o.since)?o.since:'',players:o.players.filter(p=>p&&str(p.name)).map(p=>({
-    id:okId(p.id)?p.id:uid(),name:str(p.name),age:num(p.age,3,110,''),track:PLANS[p.track]?p.track:'none',contact:str(p.contact),emails:mails(p.emails),start:isD(p.start)?p.start:today(),
+    id:okId(p.id)?p.id:uid(),name:str(p.name),age:num(p.age,3,110,''),track:PLANS[p.track]?p.track:'none',contact:str(p.contact),emails:mails(p.emails),kind:KINDS[p.kind]?p.kind:guessKind(str(p.name)),start:isD(p.start)?p.start:today(),
     total:num(p.total,0,500,0),used:num(p.used,0,500,0),
     slots:arr(p.slots).filter(x=>x&&isT(x.time)).map(x=>({day:num(x.day,0,6,1),from:isD(x.from)?x.from:'',...spot(x)})),
     extra:arr(p.extra).filter(x=>x&&isD(x.date)&&isT(x.time)).map(x=>({date:x.date,...spot(x)})),
     skip:arr(p.skip).filter(isD),practice:arr(p.practice).filter(isD),work:arr(p.work).map(x=>str(x)).filter(Boolean),
     scores:(arr(p.scores).filter(x=>x&&isD(x.date)&&arr(x.v).length===5).map(x=>({date:x.date,v:x.v.map(n=>num(n,1,5,1))}))),
     goals:arr(p.goals).filter(x=>x&&str(x.t)).map(x=>({t:str(x.t),done:isD(x.done)?x.done:''})),
-    log:arr(p.log).filter(x=>x&&isD(x.date)).map(x=>({date:x.date,focus:num(x.focus,-1,4,0),note:str(x.note)})),
+    log:arr(p.log).filter(x=>x&&isD(x.date)).map(x=>({date:x.date,focus:num(x.focus,-1,4,0),note:str(x.note),...kindOf(x)})),
     sent:isD(p.sent)?p.sent:'',rate:rate(p.rate),
     updates:arr(p.updates).filter(x=>x&&isD(x.date)&&(str(x.msg)||x.to)).map(x=>({id:okId(x.id)?x.id:uid(),date:x.date,msg:str(x.msg),s:num(x.s,-1,4,-1),from:num(x.from,0,5,0),to:num(x.to,0,5,0)}))})),
-  requests:arr(o.requests).filter(r=>r&&isD(r.date)).map(r=>({id:okId(r.id)?r.id:uid(),pid:str(r.pid),date:r.date,msg:str(r.msg),email:str(r.email)}))};
+  requests:arr(o.requests).filter(r=>r&&isD(r.date)).map(r=>({id:okId(r.id)?r.id:uid(),pid:str(r.pid),date:r.date,msg:str(r.msg),email:str(r.email),...(/^(one|pack)$/.test(r.pay)?{pay:r.pay}:{})}))};
 }
 function samples(){
   const t=today(),dow=at(t).getDay();
@@ -83,6 +86,14 @@ const next=(p,n=4)=>{const o=[];for(let i=0;i<60&&o.length<n;i++)o.push(...on(ad
 const logged=x=>x.p.log.some(l=>l.date===x.date);
 /* date of the last upcoming lesson the package still covers, or '' if it outlasts the next year */
 const covers=p=>{let n=left(p),d='';if(!n)return'';for(let i=0;i<370;i++)for(const x of on(add(today(),i),p))if(!logged(x)){d=x.date;if(!--n)return d}return''};
+const dur=m=>m===60?'1 hour':m%60?m+' min':m/60+' hours';
+const kind=x=>x.kind||(x.p||x).kind, kindName=x=>KINDS[kind(x)].name;
+/* prices and where to send money. Prices start from data.js; the coach edits both in the app */
+let shop=PRICES,till={};
+const usd=n=>'$'+(n%1?n.toFixed(2):n);
+const cost=(k,w)=>shop[k]?.[w]||0;
+const items=()=>Object.keys(KINDS).flatMap(k=>['one','pack'].filter(w=>cost(k,w)).map(w=>[k+'-'+w,KINDS[k].name+', '+(w==='one'?'1 lesson':PACK+' lessons')+', '+usd(cost(k,w))+(shop[k].each?' each':'')]));
+const canPay=()=>!!(till.venmo||till.zelle);
 const packLine=p=>p.total?left(p)+' of '+p.total+' left':'No package';
 /* has a lesson coming up, or had one in the last 45 days */
 /* taught since the first sync but not logged, so the package hasn't counted it yet */
@@ -121,7 +132,8 @@ function heat(p){
 const scores=p=>SEGMENTS.map((s,i)=>{const v=now(p)[i],d=v-p.scores[0].v[i];return`<div class="score" style="--c:${s.color}"><span>${s.name}</span><span class="b"><i style="width:${v*20}%"></i></span><em>${d?`<small${d<0?' style="color:#f85149"':''}>${d>0?'+':''}${d}</small>`:''}${v}/5</em></div>`}).join('');
 const skills=(p,b='')=>!p.scores.length?box('Skill scores',empty('Not scored yet.'),b):box('Skill scores',`<div class="pad">${radar(p)}<div style="margin-top:8px">${scores(p)}</div>${p.scores.length>1?`<div class="key"><span>Dashed line and + show change since ${nice(p.scores[0].date)}</span></div>`:''}</div>`,b);
 const task=w=>{const x=[...DRILLS,...LINKS].find(y=>w==='USTA: '+y.t);return x?`<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a> <small>on usta.com</small>`:esc(w)};
-const history=p=>box('Lesson history',p.log.length?`<div class="pad">${p.log.slice(0,8).map(l=>`<div class="log"><b>${nice(l.date,{month:'short',day:'numeric',year:'numeric'})}</b> ${SEGMENTS[l.focus]?tag(SEGMENTS[l.focus].name,SEGMENTS[l.focus].color):''}${l.note?`<div>${esc(l.note)}</div>`:''}</div>`).join('')}</div>`:empty('Lessons show up here after you log them.'));
+const lesson=(l,who)=>`<div class="log"><b>${nice(l.date,{month:'short',day:'numeric',year:'numeric'})}</b> ${who||''}${SEGMENTS[l.focus]?tag(SEGMENTS[l.focus].name,SEGMENTS[l.focus].color):''}${l.note?`<div>${esc(l.note)}</div>`:''}</div>`;
+const history=p=>box('Lesson history'+(p.log.length?`<span class="n">${p.log.length}</span>`:''),p.log.length?`<div class="pad">${p.log.slice(0,8).map(l=>lesson(l)).join('')}${p.log.length>8?`<details class="more"><summary>Show all ${p.log.length}</summary>${p.log.slice(8).map(l=>lesson(l)).join('')}</details>`:''}</div>`:empty('Lessons show up here after you log them.'));
 const sample=()=>S.sample?`<div class="sample"><span>These are sample players, so click anything.</span><button data-a="sync">Sync my calendar</button><button data-a="fresh">Start empty</button></div>`:'';
 
 /* ---------- pages ---------- */
@@ -149,25 +161,39 @@ function slideshow(root){
   reel.addEventListener('keydown',e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key];if(k){e.preventDefault();stop();go(at+k)}});
 }
 function overview(){
-  const t=today(),td=on(t),low=S.players.filter(p=>p.total&&left(p)<=2),nop=S.players.filter(p=>!p.total&&next(p,1).length),du=S.players.filter(due);let wk=0;for(let i=0;i<7;i++)wk+=on(add(t,i)).length;
-  return`<div class="wrap">${sample()}<div class="head"><div><h1>${nice(t,{weekday:'long',month:'long',day:'numeric'})}</h1></div><button data-a="sync">Sync calendar</button><button class="go" data-a="edit">Add player</button></div>
-  <div class="stats"><div><b>${td.length}</b><small>Lessons today</small></div><div><b>${wk}</b><small>Next 7 days</small></div><div><b>${S.players.length}</b><small>Players</small></div><div><b>${du.length}</b><small>Updates due</small></div></div>
-  ${joinBox()}${oldBox()}
+  const t=today(),td=on(t),left7=add(t,6),low=S.players.filter(p=>p.total&&left(p)<=2),nop=S.players.filter(p=>!p.total&&next(p,1).length),du=S.players.filter(due),un=unlogged();
+  let wk=0,nx=null;for(let i=0;i<7;i++)wk+=on(add(t,i)).length;for(let i=1;i<60&&!nx;i++)nx=on(add(t,i))[0]||null;
+  const fold=(title,rows)=>rows.length?box(title+`<span class="n">${rows.length}</span>`,rows.slice(0,3).join('')+(rows.length>3?`<details class="more rows"><summary>Show all ${rows.length}</summary>${rows.slice(3).join('')}</details>`:'')):'';
+  const todo=[...S.requests.map(r=>{const p=P(r.pid),n=r.pay==='one'?1:PACK;return !p?'':r.pay?`<div class="ask2"><div><b>${esc(p.name)}</b> says they paid<p class="dim">${esc(r.msg)}. Check that it arrived first.</p></div><div class="pair"><button data-a="no" data-id="${r.id}">Not yet</button><button class="go" data-a="ok" data-id="${r.id}">Add ${n} lesson${n>1?'s':''}</button></div></div>`:`<div class="ask2"><div><b>${esc(p.name)}</b> can't make ${dayOf(r.date)}<p class="dim">${esc(r.msg)}</p></div><div class="pair"><button data-a="no" data-id="${r.id}">Keep it</button><button class="go" data-a="ok" data-id="${r.id}">Cancel that lesson</button></div></div>`}),
+    ...un.map(x=>`<div class="ask2"><div>Did <a href="#player-${x.p.id}"><b>${esc(x.p.name)}</b></a> have a lesson?<p class="dim">${dayOf(x.date)}, ${clock(x.time)}</p></div><div class="pair"><button data-a="miss" data-id="${x.p.id}" data-d="${x.date}">No</button><button class="go" data-a="log" data-id="${x.p.id}" data-d="${x.date}">Yes, log it</button></div></div>`)].filter(Boolean);
+  return`<div class="wrap">${sample()}<div class="head"><h1>${nice(t,{weekday:'long',month:'long',day:'numeric'})}</h1></div>
+  ${joinBox()}
   <div class="cols"><div class="stackd">
-  ${box('Today',td.length?td.map(x=>`<div class="row"><span class="time">${clock(x.time)}</span>${av(x.p)}<div class="main"><a href="#player-${x.p.id}"><b>${esc(x.p.name)}</b></a><small>${lvl(x.p).name} · ${x.mins} min${x.court?' · '+esc(x.court):''}</small></div>${logged(x)?tag('Done','#3fb950'):`<button data-a="log" data-id="${x.p.id}" data-d="${x.date}">Log lesson</button>`}</div>`).join(''):empty('No lessons today.'))}
-  ${(u=>u.length?box('Not logged yet<span class="n">'+u.length+'</span>',u.map(x=>`<div class="row"><div class="main"><a href="#player-${x.p.id}"><b>${esc(x.p.name)}</b></a><small>${dayOf(x.date)}, ${clock(x.time)}</small></div><button class="quiet" data-a="miss" data-id="${x.p.id}" data-d="${x.date}">Didn't happen</button><button data-a="log" data-id="${x.p.id}" data-d="${x.date}">Log</button></div>`).join('')):'')(unlogged())}
-  ${box('Progress updates due',du.length?du.map(p=>`<div class="row">${av(p)}<div class="main"><b>${esc(p.name)}</b><small>${p.sent?'Last sent '+nice(p.sent):'None sent yet'}</small></div><button data-a="report" data-id="${p.id}">Write update</button></div>`).join(''):empty('Everyone is up to date.'))}
+  <section class="box today"><header><h2>Today</h2></header>${td.map(x=>`<div class="row"><span class="time">${clock(x.time)}</span><div class="main"><a href="#player-${x.p.id}"><b>${esc(x.p.name)}</b></a><small>${kindName(x)} · ${dur(x.mins)}${x.court?' · '+esc(x.court):''}</small></div>${logged(x)?tag('Done','#3fb950'):`<button class="go" data-a="log" data-id="${x.p.id}" data-d="${x.date}">Log lesson</button>`}</div>`).join('')||'<p class="empty">No lessons today.</p>'}
+  ${nx?`<a class="row next" href="#player-${nx.p.id}"><small>Next up</small><div class="main"><b>${esc(nx.p.name)}</b> <span class="dim">${dayOf(nx.date)}, ${clock(nx.time)}</span></div></a>`:''}</section>
+  ${todo.length?box('Needs an answer<span class="n">'+todo.length+'</span>',todo.slice(0,4).join('')+(todo.length>4?`<details class="more rows"><summary>Show all ${todo.length}</summary>${todo.slice(4).join('')}</details>`:'')):''}
+  <nav class="tiles" aria-label="At a glance"><a href="#schedule"><b>${wk}</b><small>Next 7 days</small></a><a href="#players"><b>${S.players.length}</b><small>Players</small></a><a href="#past"><b>${S.players.reduce((n,p)=>n+p.log.length,0)}</b><small>Lessons given</small></a></nav>
   </div><div class="stackd">
-  ${quick(P(qp)||(td[0]&&td[0].p)||S.players.find(active)||S.players[0],true)}
-  ${box('Requests'+(S.requests.length?`<span class="n">${S.requests.length}</span>`:''),S.requests.length?S.requests.map(r=>{const p=P(r.pid);return p?`<div class="pad" style="border-bottom:1px solid #21262d"><b>${esc(p.name)}</b> can't make ${dayOf(r.date)}<p class="dim">${esc(r.msg)}</p><div style="display:flex;gap:8px;margin-top:10px"><button class="go" data-a="ok" data-id="${r.id}">Cancel that lesson</button><button data-a="no" data-id="${r.id}">Dismiss</button></div></div>`:''}).join(''):empty('No open requests.'))}
-  ${box('Packages running low',low.length?low.map(p=>`<div class="row"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><small>${packLine(p)}${covers(p)?', covers through '+nice(covers(p)):''}</small>${pips(p)}</div><button data-a="pack" data-id="${p.id}">Renew</button></div>`).join(''):empty('Nobody has 2 or fewer lessons left.'))}
-  ${nop.length?box('No package on file',nop.map(p=>`<div class="row"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><small>${next(p,1)[0]?'Next: '+dayOf(next(p,1)[0].date):'Nothing scheduled'}</small></div><button data-a="pack" data-id="${p.id}">Add package</button></div>`).join('')):''}
+  ${oldBox()}${who==='coach'&&!canPay()?'<div class="sample" style="margin:0"><span>Add your Venmo or Zelle so clients can pay you from their page.</span><button data-a="shop">Set it up</button></div>':''}
+  ${fold('Packages running low',low.map(p=>`<div class="row"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><small>${packLine(p)}${covers(p)?', covers through '+nice(covers(p)):''}</small>${pips(p)}</div><button data-a="pack" data-id="${p.id}">Renew</button></div>`))}
+  ${fold('Progress report due',du.map(p=>`<div class="row"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><small>${p.sent?'Last sent '+nice(p.sent):'None sent yet'}</small></div><button data-a="report" data-id="${p.id}">Write it</button></div>`))}
+  ${fold('No package yet',nop.map(p=>`<div class="row"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><small>${next(p,1)[0]?'Next: '+dayOf(next(p,1)[0].date):'Nothing scheduled'}</small></div><button data-a="pack" data-id="${p.id}">Add one</button></div>`))}
   </div></div></div>`;
 }
+/* everything that isn't used every day, one tap from any page */
+const icon={home:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',players:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M16 4a4 4 0 0 1 0 8M19 14c2 1 3 4 3 7"/>',add:'<path d="M12 5v14M5 12h14"/>',schedule:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',more:'<path d="M4 7h16M4 12h16M4 17h16"/>',prices:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',ball:'<circle cx="12" cy="12" r="9"/><path d="M5.500 5.500c4 4 4 9 0 13M18.500 5.500c-4 4-4 9 0 13"/>',signin:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/>'};
+const ico=k=>`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon[k]}</svg>`;
+const go=(t,d,h)=>`<a class="row big" href="${h}"><div class="main"><b>${t}</b><small>${d}</small></div></a>`, act=(t,d,a)=>`<button class="row big" ${a}><div class="main"><b>${t}</b><small>${d}</small></div></button>`;
+const back=(t,h)=>who==='client'||who==='new'||who==='out'?'':`<a class="back" href="#${h}">${t}</a>`;
+const more=()=>`<div class="wrap"><div class="head"><h1>More</h1></div><div class="cols"><div class="stackd">
+  ${box('Lessons and money',go('All lessons','Every lesson you have given','#past')+go('Prices and payments','What you charge, your Venmo and Zelle','#pricing'))}
+  ${box('Coaching',go('Lesson plans','Orange ball to advanced','#plans')+go('Drills','USTA drills by level and skill','#drills')+go('Free training','What anyone can do at home','#training'))}</div><div class="stackd">
+  ${box('Your app',(S.players.length?go('See what a client sees','Open any player\'s page','#me'):'')+go('Public home page','What people see before they sign in','#front')+act('Paste a lesson list','If your Shortcut isn\'t handy','data-a="sync"'))}
+  ${box('Backup',`<p class="pad dim" style="padding-bottom:8px">${Cloud.on?'Everything is saved to your login. A copy is kept every day you open this, for 30 days.':'Everything is saved in this browser only. Download a backup each week.'}</p>`+(Cloud.on?act('Go back to an earlier day','Undo a big mistake','data-a="earlier"'):'')+act('Download a backup','Saves a file to this device','data-a="export"')+act('Restore from a file','Bring players back','data-a="import"')+'<input id="file" type="file" accept=".json,application/json" hidden>')}
+  </div></div></div>`;
 let q='';
 const plist=()=>{const a=S.players.filter(p=>(p.name+' '+lvl(p).name+' '+(p.rate.utr&&'utr '+p.rate.utr)+' '+(p.rate.alta&&'alta '+p.rate.alta)+' '+(p.rate.ntrp&&'ntrp '+p.rate.ntrp)).toLowerCase().includes(q.toLowerCase())).sort((a,b)=>active(b)-active(a)||a.name.localeCompare(b.name));return a.length?a.map(p=>{const n=next(p,1)[0];return`<a class="row" href="#player-${p.id}">${av(p)}<div class="main"><b>${esc(p.name)}</b> ${chips(p)} ${track(p)}<small>${n?'Next: '+dayOf(n.date)+', '+clock(n.time):p.log.length?'Last lesson: '+nice(p.log[0].date):'Nothing scheduled'}</small></div><div style="width:112px"><small>${packLine(p)}</small>${pips(p)}</div></a>`}).join(''):empty(S.players.length?'No player matches that.':'Add your first player to get started.')};
-const players=()=>`<div class="wrap">${sample()}<div class="head"><div><h1>Players</h1></div><button class="go" data-a="edit">Add player</button></div><input id="q" type="search" placeholder="Find a name, level or rating" aria-label="Find a name, level or rating" value="${esc(q)}" style="margin-bottom:16px"><section class="box" id="plist">${plist()}</section>
-  <div class="head" style="margin:28px 0 0"><div><h2>Backup</h2><small>${Cloud.on?'Everything is saved to your login. A copy is kept every day you open this, for 30 days.':'Everything is saved in this browser only. Download a backup each week.'}</small></div>${Cloud.on?'<button data-a="earlier">Go back to an earlier day</button>':''}<button data-a="export">Download backup</button><button data-a="import">Restore</button><input id="file" type="file" accept=".json,application/json" hidden></div></div>`;
+const players=()=>`<div class="wrap">${sample()}<div class="head"><h1>Players</h1><button class="go" data-a="edit">Add player</button></div><input id="q" type="search" placeholder="Find a name, level or rating" aria-label="Find a name, level or rating" value="${esc(q)}" style="margin-bottom:16px"><section class="box" id="plist">${plist()}</section></div>`;
 /* people who signed in and are waiting to be connected to a player */
 const plain=e=>{const[a,b]=e.toLowerCase().split('@');return/^(gmail|googlemail)\.com$/.test(b)?a.split('+')[0].replace(/\./g,'')+'@gmail.com':a+'@'+b};
 const guess=j=>S.players.find(p=>p.emails.some(e=>plain(e)===plain(j.email)))||match(j.player)||match(j.name);
@@ -189,17 +215,17 @@ function quick(p,pick){
   <div class="end"><button class="go" data-a="qsave" data-id="${p.id}">Save update</button>${navigator.share?`<button data-a="qsave" data-send="1" data-id="${p.id}">Save and text it</button>`:''}</div></div>${pick?'':news(p,true)}`);
 }
 function player(p){
-  const n=next(p,3);
-  return`<div class="wrap"><div class="head">${av(p)}<div style="margin-right:auto"><h1 class="named">${esc(p.name)} ${chips(p)}</h1><div>${track(p)} <small>${[p.age&&'Age '+p.age,contact(p)&&esc(contact(p)),'Since '+nice(p.start,{month:'short',year:'numeric'})].filter(Boolean).join(' · ')}</small></div></div>
-  <button class="go" data-a="log" data-id="${p.id}" data-d="${today()}">Log lesson</button><button data-a="report" data-id="${p.id}">Write update</button><a class="btn" href="#me-${p.id}">See player view</a><button class="quiet" data-a="edit" data-id="${p.id}">Edit</button></div>
+  const n=next(p,3),miss=unlogged().find(x=>x.p===p);
+  return`<div class="wrap">${back('Players','players')}<div class="head who">${av(p)}<div><h1 class="named">${esc(p.name)} ${chips(p)}</h1><div>${track(p)} <small>${[KINDS[p.kind].name,p.age&&'Age '+p.age,contact(p)&&esc(contact(p))].filter(Boolean).join(' · ')}</small></div></div></div>
+  <div class="doing"><button class="go" data-a="log" data-id="${p.id}" data-d="${miss?miss.date:today()}">Log a lesson</button><button data-a="slot" data-id="${p.id}">Schedule</button><button data-a="report" data-id="${p.id}">Progress report</button><button data-a="edit" data-id="${p.id}">Edit</button></div>
   <div class="cols"><div class="stackd">
   ${quick(p)}
   ${box('Lessons and practice',`<div class="pad">${heat(p)}</div>`)}
   ${box('Goals',`${p.goals.map((g,i)=>`<button class="check" data-a="goal" data-id="${p.id}" data-i="${i}" aria-pressed="${!!g.done}">${esc(g.t)}</button>`).join('')||empty('Set one goal to aim for this month.')}`,`<button data-a="goaladd" data-id="${p.id}">Add</button>`)}
   ${history(p)}</div><div class="stackd">
-  ${box('Package',p.total?`<div class="pad"><span class="big">${left(p)}</span> <span class="dim">of ${p.total} lessons left</span>${pips(p)}${covers(p)?`<p class="dim" style="margin-top:10px">Covers lessons through ${nice(covers(p),{weekday:'short',month:'short',day:'numeric'})}</p>`:''}</div>`:empty('No package on file.'),`<button data-a="pack" data-id="${p.id}">${p.total?'Renew':'Add'}</button>`)}
+  ${box('Package',p.total?`<div class="pad"><span class="big">${left(p)}</span> <span class="dim">of ${p.total} lessons left, 1 hour each</span>${pips(p)}${covers(p)?`<p class="dim" style="margin-top:10px">Covers lessons through ${nice(covers(p),{weekday:'short',month:'short',day:'numeric'})}</p>`:''}</div>`:empty('No package on file.'),`<button data-a="pack" data-id="${p.id}">${p.total?'Renew':'Add'}</button>`)}
   ${skills(p,`<button data-a="score" data-id="${p.id}">Update</button>`)}
-  ${box('Coming up',n.length?n.map(x=>`<div class="row"><div class="main"><b>${dayOf(x.date)}, ${clock(x.time)}</b><small>${x.mins} min${x.court?' · '+esc(x.court):''}</small></div><button data-a="skip" data-id="${p.id}" data-d="${x.date}">Cancel</button></div>`).join(''):empty('Nothing scheduled.'),`<button data-a="slot" data-id="${p.id}">Add</button>`)}
+  ${box('Coming up',n.length?n.map(x=>`<div class="row"><div class="main"><b>${dayOf(x.date)}, ${clock(x.time)}</b><small>${kindName({...x,p})} · ${dur(x.mins)}${x.court?' · '+esc(x.court):''}</small></div><button data-a="skip" data-id="${p.id}" data-d="${x.date}">Cancel</button></div>`).join(''):empty('Nothing scheduled.'),`<button data-a="slot" data-id="${p.id}">Add</button>`)}
   ${box('Homework',p.work.length?`<ul class="bul">${p.work.map(w=>`<li>${task(w)}</li>`).join('')}</ul>`:empty('No homework set.'),`<button data-a="work" data-id="${p.id}">Edit</button>`)}
   ${loginBox(p)}
   </div></div></div>`;
@@ -207,13 +233,34 @@ function player(p){
 let wkOff=0;
 function schedule(){
   const s=add(today(),wkOff*7),d=Array.from({length:7},(_,i)=>add(s,i));
-  return`<div class="wrap">${sample()}<div class="head"><div><h1>Schedule</h1><small>${nice(d[0])} to ${nice(d[6])}</small></div><button data-a="wk" data-n="-1">Earlier</button><button data-a="wk" data-n="0">This week</button><button data-a="wk" data-n="1">Later</button><button data-a="sync">Sync calendar</button><button class="go" data-a="slot">Add lesson</button></div>
-  <div class="week">${d.map(x=>{const a=on(x);return`<section class="box ${x===today()?'now':''}"><header><h2>${nice(x,{weekday:'short'})} <span class="dim" style="font-weight:400">${nice(x)}</span></h2></header>${a.map(l=>`<div class="slot" style="--c:${TC[l.p.track]}"><b>${clock(l.time)}</b><a href="#player-${l.p.id}">${esc(l.p.name)}</a><small>${l.mins} min${l.court?' · '+esc(l.court):''}</small>${logged(l)?'<small style="color:#3fb950">Done</small>':x<=today()?`<button data-a="log" data-id="${l.p.id}" data-d="${x}">Log</button>`:`<button class="quiet" style="margin-left:-10px" data-a="skip" data-id="${l.p.id}" data-d="${x}">Cancel</button>`}</div>`).join('')||empty('Open')}</section>`}).join('')}</div></div>`;
+  return`<div class="wrap">${sample()}<div class="head"><div><h1>Schedule</h1><small>${nice(d[0])} to ${nice(d[6])}</small></div><button class="go" data-a="slot">Add lesson</button></div><div class="weeks"><button data-a="wk" data-n="-1">Earlier</button><button data-a="wk" data-n="0" aria-pressed="${!wkOff}">This week</button><button data-a="wk" data-n="1">Later</button></div>
+  <div class="week">${d.map(x=>{const a=on(x);return`<section class="box ${x===today()?'now':''} ${a.length?'':'free'}"><header><h2>${nice(x,{weekday:'short'})} <span class="dim" style="font-weight:400">${nice(x)}</span></h2></header>${a.map(l=>`<div class="slot" style="--c:${TC[l.p.track]}"><b>${clock(l.time)}</b><a href="#player-${l.p.id}">${esc(l.p.name)}</a><small>${kind(l)==='private'?'':kindName(l)+' · '}${dur(l.mins)}${l.court?' · '+esc(l.court):''}</small>${logged(l)?'<small style="color:#3fb950">Done</small>':x<=today()?`<button data-a="log" data-id="${l.p.id}" data-d="${x}">Log</button>`:`<button class="quiet" style="margin-left:-10px" data-a="skip" data-id="${l.p.id}" data-d="${x}">Cancel</button>`}</div>`).join('')||empty('Open')}</section>`}).join('')}</div></div>`;
 }
 let pl='orange';
+/* every lesson ever logged, newest first, one fold per month */
+let hq='';
+const taught=()=>S.players.filter(p=>!hq||p.id===hq).flatMap(p=>p.log.map(l=>({...l,p}))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:a.p.name.localeCompare(b.p.name));
+function past(){
+  const a=taught(),m=new Map(),now=today().slice(0,7);for(const l of a){const k=l.date.slice(0,7);m.set(k,[...(m.get(k)||[]),l])}
+  return`<div class="wrap">${back('More','more')}<div class="head"><div><h1>All lessons</h1><p class="dim">${a.length?'Everything you have taught since '+nice(a[a.length-1].date,{month:'long',day:'numeric',year:'numeric'}):'Every lesson you log lands here.'}</p></div>
+  <select id="hq" aria-label="Player" style="width:auto"><option value="">Everyone</option>${opt(names(),hq)}</select></div>
+  <div class="stats three"><div><b>${a.length}</b><small>Lessons given</small></div><div><b>${(m.get(now)||[]).length}</b><small>This month</small></div><div><b>${new Set(a.map(l=>l.p.id)).size}</b><small>Players taught</small></div></div>
+  ${[...m].map(([k,l],i)=>`<details class="box month" ${i<2?'open':''}><summary><h2>${nice(k+'-01',{month:'long',year:'numeric'})}</h2><span class="n">${l.length}</span></summary><div class="pad">${l.map(x=>lesson(x,`<a href="#player-${x.p.id}">${esc(x.p.name)}</a> ${kind(x)==='private'?'':tag(kindName(x),'#9198a1')} `)).join('')}</div></details>`).join('')||`<section class="box">${empty('No lessons yet.')}</section>`}</div>`;
+}
+/* ---------- prices ---------- */
+function pricing(){
+  const c=who==='coach';
+  return`<div class="wrap">${back('More','more')}<div class="head"><div><h1>Lessons and prices</h1><p class="dim">Every lesson is 1 hour.</p></div>${c&&Cloud.on?'<button data-a="shop">Edit prices and payments</button>':''}</div>
+  <div class="tiers">${Object.entries(KINDS).map(([k,v])=>{const a=cost(k,'one'),b=cost(k,'pack'),off=a&&b?a*PACK-b:0,e=shop[k]?.each?'<small> each</small>':'';return`<section class="box tier"><div class="pad"><h2>${v.name}</h2><p class="dim">${v.who}</p>
+    ${a?`<div class="price"><span>1 lesson</span><b>${usd(a)}${e}</b></div>`:''}${b?`<div class="price"><span>${PACK} lessons${off>0?`<small>Save ${usd(off)}</small>`:''}</span><b>${usd(b)}${e}</b></div>`:''}${a||b?'':`<p class="ask">Ask ${esc(COACH)} for the price.</p>`}
+    ${c||!(a||b)||!Cloud.on?'':who==='client'?(canPay()?`<button class="go" data-a="pay" data-k="${k}">Pay for lessons</button>`:''):who==='new'?'':'<button class="go" data-a="signin">Sign in to pay</button>'}</div></section>`}).join('')}</div></div>`;
+}
+/* Money never passes through this site: Venmo opens with the amount filled in, Zelle has no pay link, so that button copies where to send it. */
+const venmo=(w,p)=>'https://venmo.com/'+encodeURIComponent(till.venmo)+'?txn=pay&amount='+cost(...w.split('-'))+'&note='+encodeURIComponent('Tennis lessons for '+p.name);
+const paid=p=>S.requests.some(r=>r.pay&&r.pid===p.id);
 function plans(){
   const x=PLANS[pl],tot=x.blocks.reduce((a,b)=>a+b.m,0);let c=0;
-  return`<div class="wrap"><div class="head"><div><h1>Lesson plans</h1></div></div><div class="pick">${Object.entries(PLANS).map(([k,v])=>`<button data-a="plan" data-k="${k}" aria-pressed="${k===pl}">${v.name}</button>`).join('')}</div>
+  return`<div class="wrap">${back('More','more')}<div class="head"><div><h1>Lesson plans</h1></div></div><div class="pick">${Object.entries(PLANS).map(([k,v])=>`<button data-a="plan" data-k="${k}" aria-pressed="${k===pl}">${v.name}</button>`).join('')}</div>
   <div class="cols"><section class="box"><div class="pad"><h2 style="font-size:22px">${x.name}, ${tot} minutes</h2><p class="dim">${esc(x.who)}</p><p style="margin-top:10px;font-size:17px">${esc(x.aim)}</p>
   <div class="mix" role="img" aria-label="Lesson split by minutes">${x.blocks.map(b=>`<i style="--c:${SEGMENTS[b.s].color};flex:${b.m}">${b.m}</i>`).join('')}</div></div>
   ${x.blocks.map(b=>{const f=c;c+=b.m;return`<div class="step"><b>${f}<small>${b.m} min</small></b><div><h3>${esc(b.t)} ${tag(SEGMENTS[b.s].name,SEGMENTS[b.s].color)}</h3><p>${esc(b.d)}</p></div></div>`}).join('')}</section>
@@ -224,16 +271,16 @@ function plans(){
 let dq='',ds=-1,dl='';
 const drow=x=>`<div class="row drill"><div class="main"><a href="${esc(x.u)}" target="_blank" rel="noopener"><b>${esc(x.t)}</b></a> ${tag(SEGMENTS[x.s].name,SEGMENTS[x.s].color)}<small>${esc(x.d)}</small></div><button data-a="assign" data-t="${esc(x.t)}">Assign</button></div>`;
 const dlist=()=>{const a=DRILLS.filter(x=>(ds<0||x.s===ds)&&(!dl||x.lv.includes(dl))&&(x.t+' '+x.d).toLowerCase().includes(dq.toLowerCase()));return a.map(drow).join('')||empty('No drill matches that.')};
-const drills=()=>`<div class="wrap"><div class="head"><div><h1>Drills</h1><p class="dim">From the USTA. Tap a name to open the full drill on usta.com.</p></div></div>
+const drills=()=>`<div class="wrap">${back('More','more')}<div class="head"><div><h1>Drills</h1><p class="dim">From the USTA. Tap a name to open the full drill on usta.com.</p></div></div>
   <div class="find"><input id="dq" type="search" placeholder="Find a drill" aria-label="Find a drill" value="${esc(dq)}"><select id="dl" aria-label="Level"><option value="">All levels</option>${opt(Object.entries(PLANS).map(([k,v])=>[k,v.name]),dl)}</select></div>
   <div class="pick">${[{name:'All'},...SEGMENTS].map((s,i)=>`<button data-a="dseg" data-n="${i-1}" aria-pressed="${ds===i-1}">${s.name}</button>`).join('')}</div>
   <div class="cols"><section class="box" id="dlist">${dlist()}</section><div class="stackd">${box('Full USTA practice plans',MANUALS.map(m=>`<a class="row" href="${esc(m.u)}" target="_blank" rel="noopener"><div class="main"><b>${m.t}</b><small>Coach manual, PDF</small></div></a>`).join(''))}</div></div>
   <p style="margin-top:16px"><small>Drills belong to the USTA and open on its site. This academy is not affiliated with the USTA.</small></p></div>`;
 const links=()=>`<h2 style="font-size:22px;margin:32px 0 12px">Learn more from the USTA</h2><section class="box">${LINKS.filter(x=>seg<0||x.s===seg).map(x=>`<a class="row" href="${esc(x.u)}" target="_blank" rel="noopener"><div class="main"><b>${esc(x.t)}</b> ${tag(SEGMENTS[x.s].name,SEGMENTS[x.s].color)}<small>${esc(x.d)}</small></div><small>${esc(x.by)}</small></a>`).join('')}</section><p style="margin-top:12px"><small>These open on usta.com. This academy is not affiliated with the USTA.</small></p>`;
 let seg=-1;
-const training=()=>`<div class="wrap"><div class="head"><div><h1>Free training</h1><p class="dim">Short sessions anyone can do between lessons.</p></div></div><div class="pick">${[{name:'All'},...SEGMENTS].map((s,i)=>`<button data-a="seg" data-n="${i-1}" aria-pressed="${seg===i-1}">${s.name}</button>`).join('')}</div>${cards(TRAINING.filter(x=>seg<0||x.s===seg))}${links()}</div>`;
+const training=()=>`<div class="wrap">${back('More','more')}<div class="head"><div><h1>Free training</h1><p class="dim">Short sessions anyone can do between lessons.</p></div></div><div class="pick">${[{name:'All'},...SEGMENTS].map((s,i)=>`<button data-a="seg" data-n="${i-1}" aria-pressed="${seg===i-1}">${s.name}</button>`).join('')}</div>${cards(TRAINING.filter(x=>seg<0||x.s===seg))}${links()}</div>`;
 const asBar=p=>{const pick=`<label style="display:block"><span hidden>Player</span><select id="as" aria-label="Player">${S.players.map(y=>`<option value="${y.id}" ${y===p?'selected':''}>${esc(y.name)}</option>`).join('')}</select></label>`;
-  return who==='client'?(S.players.length>1?`<div class="sample"><span>Showing</span>${pick}</div>`:''):`<div class="sample"><span>You're previewing what ${esc(first(p))}${contact(p)?"'s family":''} ${Cloud.on?'sees':'would see'}.</span>${pick}</div>`};
+  return who==='client'?(S.players.length>1?`<div class="sample"><span>Showing</span>${pick}</div>`:''):`<div class="sample"><span>You're previewing what ${esc(first(p))}${contact(p)?"'s family":''} ${Cloud.on?'sees':'would see'}.</span>${pick}<a class="btn" href="#more">Done</a></div>`};
 /* ---------- signing in ---------- */
 const G='<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M45.1 24.5c0-1.600-.1-3.100-.4-4.500H24v8.500h11.800a10 10 0 0 1-4.400 6.600v5.500h7.100c4.200-3.800 6.600-9.500 6.600-16.100z"/><path fill="#34A853" d="M24 46c6 0 11-2 14.600-5.400l-7.100-5.500a13.300 13.300 0 0 1-19.800-7H4.300v5.700A22 22 0 0 0 24 46z"/><path fill="#FBBC05" d="M11.700 28.200a13.200 13.200 0 0 1 0-8.400v-5.700H4.300a22 22 0 0 0 0 19.800z"/><path fill="#EA4335" d="M24 10.800c3.200 0 6.100 1.100 8.400 3.300l6.300-6.300A22 22 0 0 0 4.300 14.100l7.400 5.700c1.700-5.200 6.600-9 12.300-9z"/></svg>';
 /* Google refuses to sign people in inside these apps' own browsers */
@@ -253,10 +300,10 @@ function me(p){
   <div class="head"><div><h1 class="named">Hi, ${esc(first(p))} ${chips(p)}</h1><div style="margin-top:6px">${track(p)}</div></div><button class="${did?'':'go'}" data-a="practice" data-id="${p.id}">${did?'Practiced today':'I practiced today'}</button></div>
   <div class="cols"><div class="stackd">
   ${p.updates.length?box('From your coach',news(p)):''}
-  ${box('Your lessons',n.length?`<div class="pad"><small>Next lesson</small><div style="font-size:26px;font-weight:600;line-height:1.2;margin:2px 0">${dayOf(x.date)}, ${clock(x.time)}</div><span class="dim">${x.mins} min${x.court?' · '+esc(x.court):''}</span></div>${n.map(l=>`<div class="row"><div class="main">${nice(l.date,{weekday:'long',month:'short',day:'numeric'})}<small>${clock(l.time)}</small></div>${S.requests.some(r=>r.pid===p.id&&r.date===l.date)?tag('Request sent','#d29922'):`<button data-a="ask" data-id="${p.id}" data-d="${l.date}">Can't make it</button>`}</div>`).join('')}`:empty('Nothing scheduled yet.'))}
+  ${box('Your lessons',n.length?`<div class="pad"><small>Next lesson</small><div style="font-size:26px;font-weight:600;line-height:1.2;margin:2px 0">${dayOf(x.date)}, ${clock(x.time)}</div><span class="dim">${dur(x.mins)}${x.court?' · '+esc(x.court):''}</span></div>${n.map(l=>`<div class="row"><div class="main">${nice(l.date,{weekday:'long',month:'short',day:'numeric'})}<small>${clock(l.time)}</small></div>${S.requests.some(r=>!r.pay&&r.pid===p.id&&r.date===l.date)?tag('Request sent','#d29922'):`<button data-a="ask" data-id="${p.id}" data-d="${l.date}">Can't make it</button>`}</div>`).join('')}`:empty('Nothing scheduled yet.'))}
+  ${box('Lessons left',`${p.total?`<div class="pad"><span class="big">${left(p)}</span> <span class="dim">of ${p.total}, 1 hour each</span>${pips(p)}</div>`:empty('No package on file.')}${paid(p)?`<p class="empty">Payment sent. ${esc(COACH)} will add your lessons.</p>`:who==='client'&&canPay()?`<div class="pad" style="padding-top:0"><button class="go wide" data-a="pay" data-id="${p.id}">Pay for lessons</button></div>`:''}`)}
   ${box(st?`${st}-day streak`:'Lessons and practice',`<div class="pad">${heat(p)}</div>`)}
   ${history(p)}</div><div class="stackd">
-  ${box('Lessons left',`${p.total?`<div class="pad"><span class="big">${left(p)}</span> <span class="dim">of ${p.total}</span>${pips(p)}</div>`:empty('No package on file.')}`)}
   ${box('Goals',p.goals.map(g=>`<div class="row">${g.done?tag('Done','#bc8cff'):tag('Working on it','#3fb950')}<div class="main">${esc(g.t)}</div></div>`).join('')||empty('Your coach will set these with you.'))}
   ${box('Homework',p.work.length?`<ul class="bul">${p.work.map(w=>`<li>${task(w)}</li>`).join('')}</ul>`:empty('No homework this week.'))}
   ${skills(p)}</div></div></div>`;
@@ -264,7 +311,6 @@ function me(p){
 
 /* ---------- shell ---------- */
 let role='home',shown,drawn,late=false,going=false;
-const side=r=>who==='local'||who==='coach'?(role==='coach'&&r!=='home'?'<a class="btn" href="#me">Player view</a>':'<a class="btn" href="#overview">'+(who==='coach'&&r==='home'?'Dashboard':'Coach view')+'</a>'):who==='client'||who==='new'?(r==='home'?'<a class="btn" href="#me">My tennis</a>':''):r==='signin'?'':'<button data-a="signin">Sign in</button>';
 /* Redraw after news from the database, but never while someone is typing on the page. */
 function soft(){
   const a=document.activeElement,o=w=>['load','out','offline'].includes(w)?'out':w;
@@ -275,21 +321,27 @@ function soft(){
 document.addEventListener('focusout',()=>setTimeout(()=>{if(late)soft()},400));
 const route=()=>location.hash.slice(1)||'home';
 function render(){
-  let r=route(),h;const pid=r.split('-')[1],open=r==='home'||r==='training';drawn=who;late=false;
-  if(Cloud.on&&!open&&GATE[who]){role=who==='new'?'me':'home';h=GATE[who]();r=who==='new'?'me':'signin'}
+  let r=route(),h;const pid=r.split('-')[1];let open=['home','front','training','pricing'].includes(r);
+  /* the public page is for visitors; anyone signed in goes to their own home */
+  if(r==='home'&&who==='coach')r='overview';if(r==='home'&&(who==='client'||who==='new'))r='me';drawn=who;late=false;
+  if(r==='me')open=false;if(Cloud.on&&!open&&GATE[who]){role=who==='new'?'me':'home';h=GATE[who]();r=who==='new'?'me':'signin'}
   else if(who==='client'&&!open&&!r.startsWith('me'))r='me';
   if(who==='client'||who==='new')role='me';else if(who==='coach'&&role==='home')role='coach';
   if(h){}
-  else if(r==='home'){role='home';h=home()}
+  else if(r==='home'||r==='front'){if(r==='home')role='home';h=home()}
   else if(r==='training')h=training();
+  else if(r==='pricing')h=pricing();
   else if(r.startsWith('me')){role='me';const p=P(pid)||S.players[0];h=p?me(p):`<div class="wrap">${empty(who==='client'?'Nothing here yet.':'Add a player in the coach dashboard first.')}</div>`}
-  else{role='coach';h=r==='players'?players():r==='schedule'?schedule():r==='plans'?plans():r==='drills'?drills():r.startsWith('player-')&&P(pid)?player(P(pid)):(r='overview',overview())}
-  $('#app').innerHTML=h+(['coach','client','new'].includes(who)&&r!=='home'?`<footer class="foot"><small>Signed in as ${who==='coach'?esc(COACH)+', head coach':esc(Cloud.email())}</small><button class="quiet" data-a="out">Sign out</button></footer>`:'');
+  else{role='coach';h=r==='players'?players():r==='schedule'?schedule():r==='past'?past():r==='more'?more():r==='plans'?plans():r==='drills'?drills():r.startsWith('player-')&&P(pid)?player(P(pid)):(r='overview',overview())}
+  $('#app').innerHTML=h+(['coach','client','new'].includes(who)&&['overview','more','me'].includes(r)?`<footer class="foot"><small>Signed in as ${who==='coach'?esc(COACH)+', head coach':esc(Cloud.email())}</small><button class="quiet" data-a="out">Sign out</button></footer>`:'');
   if($('#show'))slideshow($('#show'));
-  const T=role==='coach'?[['overview','Overview'],['players','Players',S.players.length],['schedule','Schedule'],['plans','Lesson plans'],['drills','Drills'],['training','Free training']]:role==='me'?[['me','My tennis'],['training','Free training']]:[['home','Home'],['training','Free training']];
-  $('#top').innerHTML=`<div class="bar"><a class="brand" href="#home"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#d9f04a"/><path d="M6 5c6 5 6 17 0 22M26 5c-6 5-6 17 0 22" fill="none" stroke="#0d1117" stroke-width="2.200"/></svg>${esc(ACADEMY)}</a>${side(r)}</div>
-  <nav class="tabs" aria-label="Main">${T.map(([k,n,c])=>`<a href="#${k}" ${r===k||k==='players'&&r.startsWith('player-')||k==='me'&&r.startsWith('me')?'aria-current="page"':''}><span>${n}${c!=null?`<span class="n" style="display:inline-block;padding:0 6px">${c}</span>`:''}</span></a>`).join('')}</nav>`;
-  if(shown!==r){shown=r;scrollTo(0,0);const c=$('.tabs [aria-current]');if(c)c.parentNode.scrollLeft=c.offsetLeft-60}
+  const C=['coach','local'].includes(who)&&(who==='coach'||role==='coach'||role==='me'),M=who==='client'||who==='new';
+  const T=C?[['overview','Home','home'],['players','Players','players'],['+','Add','add'],['schedule','Schedule','schedule'],['more','More','more']]:M?[['me','Home','home'],['pricing','Pay','prices'],['training','Training','ball']]:[['home','Home','home'],['pricing','Prices','prices'],['training','Training','ball'],Cloud.on?['signin','Sign in','signin']:['overview','Coach','signin']];
+  const cur=C?(r.startsWith('player')?'players':['overview','schedule'].includes(r)?r:'more'):r.startsWith('me')?'me':r==='front'?'home':r;
+  const nav=T.map(([k,n,i])=>k==='+'?`<button class="plus" data-a="plus">${ico(i)}<span>${n}</span></button>`:k==='signin'&&who==='out'?`<button data-a="signin" ${cur===k?'aria-current="page"':''}>${ico(i)}<span>${n}</span></button>`:`<a href="#${k}" ${cur===k?'aria-current="page"':''}>${ico(i)}<span>${n}</span></a>`).join('');
+  $('#top').innerHTML=`<div class="bar"><a class="brand" href="#${T[0][0]}"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#d9f04a"/><path d="M6 5c6 5 6 17 0 22M26 5c-6 5-6 17 0 22" fill="none" stroke="#0d1117" stroke-width="2.200"/></svg>${esc(ACADEMY)}</a><nav class="tabs" aria-label="Main">${nav}</nav></div>`;
+  $('#dock').innerHTML=nav;
+  if(shown!==r){shown=r;scrollTo(0,0)}
 }
 function fromLink(){const m=location.hash.match(/^#lessons=(.*)$/s);if(!m)return;let t='';try{t=decodeURIComponent(m[1].replace(/\+/g,' '))}catch(e){}window.history.replaceState(null,'','#overview');
   if(!Cloud.on||who==='coach')return sync(t,true);pend=t;try{sessionStorage.setItem('academy-pending',t)}catch(e){}}
@@ -298,8 +350,8 @@ addEventListener('hashchange',()=>{fromLink();if($('#dlg').open)$('#dlg').close(
 /* ---------- forms ---------- */
 let onsub=null;
 function form(title,body,go,fn){
-  $('#dlg').innerHTML=`<form><h2 style="font-size:19px">${esc(title)}</h2>${body}<div class="end"><button type="button" class="quiet" data-a="close">Close</button>${go?`<button class="go">${go}</button>`:''}</div></form>`;
-  onsub=fn;$('#dlg').showModal();
+  $('#dlg').innerHTML=`<form><div class="cap"><h2>${esc(title)}</h2><button type="button" class="x" data-a="close" aria-label="Close"></button></div>${body}${go?`<div class="end main"><button class="go">${go}</button></div>`:''}</form>`;
+  onsub=fn;if(!$('#dlg').open)$('#dlg').showModal();$('#dlg').scrollTop=0;
 }
 document.addEventListener('submit',e=>{if(e.target.id!=='join')return;e.preventDefault();const n=new FormData(e.target).get('player').trim();if(n){document.activeElement?.blur();Cloud.join(n);wait={player:n};render()}});
 $('#dlg').addEventListener('submit',e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const fn=onsub;$('#dlg').close();if(fn)fn(f)});
@@ -381,7 +433,14 @@ function sync(text,auto){
   S=clean(S);wkOff=0;
   save(les.length+' lessons synced'+(skipped?', '+skipped+' other events skipped':'')+(bad.length?", but I couldn't read: "+bad[0]:''));
 }
+/* players for a quick pick: anyone with a lesson today or not logged yet first */
+let pk='',pdo='';
+const picks=()=>{const hot=new Map();for(const x of [...unlogged(),...on(today()).filter(x=>!logged(x))])hot.set(x.p.id,x);
+  return S.players.filter(p=>p.name.toLowerCase().includes(pk.toLowerCase())).sort((a,b)=>hot.has(b.id)-hot.has(a.id)||active(b)-active(a)||a.name.localeCompare(b.name)).map(p=>{const h=hot.get(p.id);return act(esc(p.name),h?dayOf(h.date)+', '+clock(h.time):packLine(p),`type="button" data-a="picked" data-id="${p.id}" data-d="${h?h.date:today()}"`)}).join('')||empty('No player matches that.')};
 const A={
+  plus(){form('What do you want to do?','<div class="list">'+act('Log a lesson','You taught it, now save it','type="button" data-a="pick" data-do="log"')+act('Send a player an update','A quick message or a new score','type="button" data-a="pick" data-do="update"')+act('Schedule a lesson','Once or every week','type="button" data-a="slot"')+act('Add a new player','Name, level and package','type="button" data-a="edit"')+'</div>')},
+  pick(d){if(!S.players.length)return toast('Add a player first.');pdo=d.do;pk='';form(d.do==='log'?'Who did you teach?':'Who is it for?',(S.players.length>8?'<input id="pk" type="search" placeholder="Find a name" aria-label="Find a name">':'')+`<div class="list" id="picks">${picks()}</div>`)},
+  picked(d){if(pdo==='log')return A.log(d);location.hash='player-'+d.id;setTimeout(()=>{const m=$('#qm');if(m){m.scrollIntoView({block:'center'});m.focus()}},80)},
   sync(){form('Sync calendar',F('Paste your lesson list',`<textarea class="tall" name="t" required placeholder="Lessons update&#10;Lesson: every Tuesday 5pm-6pm Sam from 1/5/2027&#10;Package: Sam, 1 of 5 used"></textarea>`)+'<small>Names are matched to your players. Scores, goals and notes stay as they are.</small>','Sync',f=>sync(f.t))},
   close(){$('#dlg').close()},
   undo(){if(undo){const u=clean(JSON.parse(undo)),drop=S.players.filter(p=>!u.players.some(x=>x.id===p.id)).map(p=>p.id);
@@ -419,22 +478,36 @@ const A={
   dseg(d){ds=+d.n;render()},dall(d){dl=d.k;ds=-1;dq='';location.hash='drills'},
   assign(d){if(!S.players.length)return toast('Add a player first.');form('Assign '+d.t,F('Player',`<select name="p">${opt(S.players.slice().sort((a,b)=>active(b)-active(a)||a.name.localeCompare(b.name)).map(p=>[p.id,p.name]))}</select>`)+'<small>It goes in their homework with a link to the drill.</small>','Add to homework',f=>{const p=P(f.p),w='USTA: '+d.t;if(p.work.includes(w))return toast(first(p)+' already has that one.');mark();p.work.push(w);save('Added to homework for '+first(p))})},
   plan(d){pl=d.k;render()},seg(d){seg=+d.n;render()},wk(d){wkOff=+d.n?wkOff+ +d.n:0;render()},
-  edit(d){const p=P(d.id);form(p?'Edit player':'Add player',F('Name',`<input name="name" required maxlength="80" value="${esc(p?.name)}">`)+`<div class="two">${F('Age',`<input name="age" type="number" min="3" max="110" value="${esc(p?.age)}">`)}${F('Level',`<select name="track">${opt(Object.entries(PLANS).map(([k,v])=>[k,v.name]).concat([['none','Not set']]),p?.track||'beginner')}</select>`)}</div>`+`<fieldset><legend>Ratings, if they have them</legend><div class="three">${F('UTR',`<input name="utr" inputmode="decimal" pattern="\\d{1,2}(\\.\\d{1,2})?" title="A number from 1 to 16.5, like 4.35" placeholder="4.35" value="${esc(p?.rate.utr)}">`)}${F('ALTA level',`<select name="al">${opt([['','None'],['AA','AA'],['A','A'],['B','B'],['C','C']],(p?.rate.alta||'').replace(/\d+/,''))}</select>`)}${F('ALTA flight',`<input name="af" type="number" min="1" max="10" placeholder="4" value="${esc((p?.rate.alta||'').replace(/\D+/,''))}">`)}</div><div class="two">${F('USTA NTRP',`<select name="ntrp">${opt([['','None'],...Array.from({length:12},(_,i)=>(1.5+i/2).toFixed(1)).map(n=>[n,n])],p?.rate.ntrp)}</select>`)}${F('NTRP type',`<select name="nt">${opt([['','Not set'],['C','C, computer'],['S','S, self-rated']],p?.rate.ntrpType)}</select>`)}</div></fieldset>`+F('Parent or guardian, if a child',`<input name="contact" maxlength="80" placeholder="Elena (mom)" value="${esc(p?.contact)}">`)+(Cloud.on?F('Gmail they sign in with',`<input name="emails" type="email" multiple maxlength="400" placeholder="Add a comma between two" value="${esc((p?.emails||[]).join(', '))}">`):'')+`<div class="two">${F('Lessons in package',`<input name="total" type="number" min="0" max="500" required value="${p?p.total:10}">`)}${F('Lessons used',`<input name="used" type="number" min="0" max="500" required value="${p?p.used:0}">`)}</div>`+(p?`<button type="button" data-a="remove" data-id="${p.id}" style="color:var(--bad)">Remove player</button>`:''),p?'Save':'Add player',f=>{
-      if(!f.name.trim())return;mark();const v={name:f.name.trim(),age:f.age?+f.age:'',track:f.track,contact:f.contact.trim(),total:+f.total,used:+f.used,...(Cloud.on?{emails:mails(f.emails.split(/[,;\s]+/))}:{}),rate:rate({utr:f.utr,alta:f.al?f.al+f.af:'',ntrp:f.ntrp,ntrpType:f.ntrp?f.nt:''})};if(f.utr&&!v.rate.utr)return toast('UTR should be a number from 1 to 16.5.');
+  edit(d){const p=P(d.id);form(p?'Edit player':'Add player',F('Name',`<input name="name" required maxlength="80" value="${esc(p?.name)}">`)+`<div class="two">${F('Age',`<input name="age" type="number" min="3" max="110" value="${esc(p?.age)}">`)}${F('Level',`<select name="track">${opt(Object.entries(PLANS).map(([k,v])=>[k,v.name]).concat([['none','Not set']]),p?.track||'beginner')}</select>`)}</div>`+`<fieldset><legend>Ratings, if they have them</legend><div class="three">${F('UTR',`<input name="utr" inputmode="decimal" pattern="\\d{1,2}(\\.\\d{1,2})?" title="A number from 1 to 16.5, like 4.35" placeholder="4.35" value="${esc(p?.rate.utr)}">`)}${F('ALTA level',`<select name="al">${opt([['','None'],['AA','AA'],['A','A'],['B','B'],['C','C']],(p?.rate.alta||'').replace(/\d+/,''))}</select>`)}${F('ALTA flight',`<input name="af" type="number" min="1" max="10" placeholder="4" value="${esc((p?.rate.alta||'').replace(/\D+/,''))}">`)}</div><div class="two">${F('USTA NTRP',`<select name="ntrp">${opt([['','None'],...Array.from({length:12},(_,i)=>(1.5+i/2).toFixed(1)).map(n=>[n,n])],p?.rate.ntrp)}</select>`)}${F('NTRP type',`<select name="nt">${opt([['','Not set'],['C','C, computer'],['S','S, self-rated']],p?.rate.ntrpType)}</select>`)}</div></fieldset>`+F('Lesson type',`<select name="kind">${opt(Object.entries(KINDS).map(([k,v])=>[k,v.name+', '+v.who]),p?.kind||'private')}</select>`)+F('Parent or guardian, if a child',`<input name="contact" maxlength="80" placeholder="Elena (mom)" value="${esc(p?.contact)}">`)+(Cloud.on?F('Gmail they sign in with',`<input name="emails" type="email" multiple maxlength="400" placeholder="Add a comma between two" value="${esc((p?.emails||[]).join(', '))}">`):'')+`<div class="two">${F('1-hour lessons in package',`<input name="total" type="number" min="0" max="500" required value="${p?p.total:PACK}">`)}${F('Lessons used',`<input name="used" type="number" min="0" max="500" required value="${p?p.used:0}">`)}</div>`+(p?`<button type="button" data-a="remove" data-id="${p.id}" style="color:var(--bad)">Remove player</button>`:''),p?'Save':'Add player',f=>{
+      if(!f.name.trim())return;mark();const v={name:f.name.trim(),age:f.age?+f.age:'',track:f.track,kind:f.kind,contact:f.contact.trim(),total:+f.total,used:+f.used,...(Cloud.on?{emails:mails(f.emails.split(/[,;\s]+/))}:{}),rate:rate({utr:f.utr,alta:f.al?f.al+f.af:'',ntrp:f.ntrp,ntrpType:f.ntrp?f.nt:''})};if(f.utr&&!v.rate.utr)return toast('UTR should be a number from 1 to 16.5.');
       if(p)Object.assign(P(p.id),v);else{const n=clean({players:[{id:uid(),...v}]}).players[0];S.players.push(n);location.hash='player-'+n.id}
       save(p?'Saved':'Player added')})},
   remove(d){const p=P(d.id);if(!confirm('Remove '+p.name+' and all their history?'))return;mark();S.players=S.players.filter(x=>x!==p);S.requests=S.requests.filter(r=>r.pid!==p.id);$('#dlg').close();location.hash='players';save('Player removed',0,[p.id])},
-  log(d){const p=P(d.id);form('Log lesson for '+first(p),`<div class="two">${F('Date',`<input name="date" type="date" required max="${today()}" value="${d.d}">`)}${F('Main focus',`<select name="focus">${opt(SEGMENTS.map((s,i)=>[i,s.name]),0)}</select>`)}</div>`+F('Notes',`<textarea name="note" maxlength="1500" placeholder="What clicked, what to work on next"></textarea>`)+`<small>${first(p)?esc(first(p)):''} can read these notes. This uses 1 lesson, leaving ${Math.max(0,left(p)-1)}.</small>`,'Save lesson',f=>{mark();const q=P(p.id);q.log.push({date:f.date,focus:+f.focus,note:f.note.trim()});q.log.sort((a,b)=>a.date<b.date?1:-1);q.used++;save('Lesson logged. '+left(q)+' left.')})},
-  pack(d){const p=P(d.id);form((p.total?'Renew':'Add')+' package for '+first(p),F('Lessons to add',`<input name="n" type="number" min="1" max="200" required value="${p.total||5}">`)+`<small>The ${left(p)} left over carry forward.</small>`,'Save',f=>{mark();const q=P(p.id);q.total=left(q)+ +f.n;q.used=0;save('Package renewed')})},
+  log(d){const p=P(d.id),x=on(d.d,p)[0]||{mins:60,kind:p.kind},take=p.total?Math.max(1,Math.floor(x.mins/60)):0;form('Log lesson for '+first(p),`<div class="two">${F('Date',`<input name="date" type="date" required max="${today()}" value="${d.d}">`)}${F('Main focus',`<select name="focus">${opt(SEGMENTS.map((s,i)=>[i,s.name]),0)}</select>`)}</div>`+F('Notes',`<textarea name="note" maxlength="1500" placeholder="What clicked, what to work on next"></textarea>`)+``+`<div class="two">${F('Lesson type',`<select name="k">${opt(Object.entries(KINDS).map(([k,v])=>[k,v.name]),kind({...x,p}))}</select>`)}${F('Take from package',`<select name="u">${opt([[0,'None'],[1,'1 hour'],[2,'2 hours'],[3,'3 hours']],take)}</select>`)}</div>`+`<small>${first(p)?esc(first(p)):''} can read these notes. ${p.total?left(p)+' package lessons left now.':'No package on file.'}</small>`,'Save lesson',f=>{mark();const q=P(p.id);q.log.push({date:f.date,focus:+f.focus,note:f.note.trim(),kind:f.k});q.log.sort((a,b)=>a.date<b.date?1:-1);q.used+=+f.u;save('Lesson logged'+(q.total?'. '+left(q)+' left.':''))})},
+  pack(d){const p=P(d.id);form((p.total?'Renew':'Add')+' package for '+first(p),F('Lessons to add',`<input name="n" type="number" min="1" max="200" required value="${PACK}">`)+`<small>Each lesson is 1 hour.${left(p)?' The '+left(p)+' left over carry forward.':''}</small>`,'Save',f=>{mark();const q=P(p.id);q.total=left(q)+ +f.n;q.used=0;save('Package renewed')})},
   score(d){const p=P(d.id);form('Score '+first(p),SEGMENTS.map((s,i)=>`<label><span>${s.name}: <output>${now(p)[i]}</output> of 5</span><input type="range" name="s${i}" min="1" max="5" step="1" value="${now(p)[i]}"></label>`).join(''),'Save scores',f=>{mark();const q=P(p.id),v=SEGMENTS.map((_,i)=>+f['s'+i]),l=q.scores[q.scores.length-1];if(l&&l.date===today()&&q.scores.length>1)l.v=v;else q.scores.push({date:today(),v});save('Scores updated')})},
   goaladd(d){const p=P(d.id);form('Add a goal for '+first(p),F('Goal',`<input name="t" required maxlength="200" placeholder="Get 5 of 10 serves in">`),'Add goal',f=>{if(!f.t.trim())return;mark();P(p.id).goals.push({t:f.t.trim(),done:''});save('Goal added')})},
   goal(d){mark();const g=P(d.id).goals[+d.i];g.done=g.done?'':today();save(g.done?'Goal reached':'Goal reopened')},
   work(d){const p=P(d.id);form('Homework for '+first(p),F('One task per line',`<textarea name="t" maxlength="1500">${esc(p.work.join('\n'))}</textarea>`),'Save',f=>{mark();P(p.id).work=f.t.split('\n').map(x=>x.trim()).filter(Boolean);save('Homework saved')})},
-  slot(d){if(!S.players.length)return toast('Add a player first.');form('Add lesson',F('Player',`<select name="p">${opt(S.players.map(p=>[p.id,p.name]),d.id)}</select>`)+`<div class="two">${F('First date',`<input name="date" type="date" required value="${today()}">`)}${F('Time',`<input name="time" type="time" required value="16:00">`)}</div><div class="two">${F('Minutes',`<select name="mins">${opt([30,45,60,75,90,120].map(n=>[n,n]),60)}</select>`)}${F('Court',`<input name="court" maxlength="40" placeholder="Court 1">`)}</div>`+F('Repeats',`<select name="r"><option value="w">Every week</option><option value="o">Just once</option></select>`),'Add lesson',f=>{mark();const p=P(f.p),s={time:f.time,mins:+f.mins,court:f.court.trim()};
+  slot(d){if(!S.players.length)return toast('Add a player first.');form('Add lesson',F('Player',`<select name="p">${opt(S.players.map(p=>[p.id,p.name]),d.id)}</select>`)+`<div class="two">${F('First date',`<input name="date" type="date" required value="${today()}">`)}${F('Time',`<input name="time" type="time" required value="16:00">`)}</div><div class="two">${F('Length',`<select name="mins">${opt([60,30,45,90,120].map(n=>[n,dur(n)]),60)}</select>`)}${F('Court',`<input name="court" maxlength="40" placeholder="Court 1">`)}</div>`+F('Lesson type',`<select name="k"><option value="">Their usual type</option>${opt(Object.entries(KINDS).map(([k,v])=>[k,v.name+', '+v.who]),'')}</select>`)+F('Repeats',`<select name="r"><option value="w">Every week</option><option value="o">Just once</option></select>`),'Add lesson',f=>{mark();const p=P(f.p),s={time:f.time,mins:+f.mins,court:f.court.trim(),...kindOf({kind:f.k})};
       if(f.r==='w'){p.slots.push({day:at(f.date).getDay(),from:f.date,...s});p.skip=p.skip.filter(x=>x!==f.date)}else p.extra.push({date:f.date,...s});save('Lesson added')})},
   skip(d){const p=P(d.id),one=p.extra.some(x=>x.date===d.d);form('Cancel '+dayOf(d.d)+'?',`<p>${esc(p.name)}. No lesson is taken from the package.</p>`+(one?'':F('Cancel',`<select name="r"><option value="o">Only this date</option><option value="a">Every ${DAYS[at(d.d).getDay()]} from now on</option></select>`)),'Cancel lesson',f=>{mark();const q=P(p.id);if(one)q.extra=q.extra.filter(x=>x.date!==d.d);else if(f.r==='a')q.slots=q.slots.filter(x=>x.day!==at(d.d).getDay());else q.skip.push(d.d);save('Lesson cancelled')})},
   ask(d){const p=P(d.id);if(who==='coach')return toast('This is a preview. '+first(p)+' uses this from their own login.');form("Can't make "+dayOf(d.d),F('Message to your coach',`<textarea name="m" maxlength="500" placeholder="A time that works better"></textarea>`),'Send request',f=>{if(who==='client'){Cloud.ask({id:uid()+uid(),pid:p.id,date:d.d,msg:f.m.trim()});return toast('Sent to '+COACH)}mark();S.requests.push({id:uid(),pid:p.id,date:d.d,msg:f.m.trim()});save('Request added to the coach dashboard')})},
-  ok(d){mark();const r=S.requests.find(x=>x.id===d.id),p=P(r.pid);if(p.extra.some(x=>x.date===r.date))p.extra=p.extra.filter(x=>x.date!==r.date);else p.skip.push(r.date);S.requests=S.requests.filter(x=>x!==r);save('Lesson cancelled. Add a new time in Schedule.')},
+  shop(){const f=(k,w)=>`<input name="${k}-${w}" type="number" min="0" max="5000" step="0.01" inputmode="decimal" placeholder="Ask me" value="${cost(k,w)||''}">`;
+    form('Prices and payments',Object.entries(KINDS).map(([k,v])=>`<fieldset><legend>${v.name}, ${v.who}</legend><div class="two">${F('1 lesson, $',f(k,'one'))}${F(PACK+' lessons, $',f(k,'pack'))}</div></fieldset>`).join('')+`<label class="tick"><input type="checkbox" name="each" ${shop.semi?.each?'checked':''}> Semi-private and group prices are per person</label>`
+      +F('Venmo username',`<input name="venmo" maxlength="60" autocapitalize="none" autocorrect="off" placeholder="Gabby-P" value="${esc(till.venmo)}">`)+`<div class="two">${F('Zelle phone or email',`<input name="zelle" maxlength="80" autocapitalize="none" autocorrect="off" value="${esc(till.zelle)}">`)}${F('Name on your Zelle',`<input name="zname" maxlength="60" value="${esc(till.name)}">`)}</div><small>Prices are public. Your Venmo and Zelle show only to people who are signed in.</small>`,'Save',f=>{
+      const pr=Object.fromEntries(Object.keys(KINDS).map(k=>[k,{one:num(f[k+'-one'],0,5000,0),pack:num(f[k+'-pack'],0,5000,0),each:k!=='private'&&!!f.each}]));
+      const user=f.venmo.trim().replace(/^.*venmo\.com\/(u\/)?/i,'').replace(/[?/].*$/,'').replace(/^@/,'').replace(/[^\w-]/g,'');
+      shop=pr;till={venmo:user,zelle:f.zelle.trim(),name:f.zname.trim()};Cloud.saveShop(pr,till);render();toast('Saved. Clients can see it now.')})},
+  pay(d){if(who!=='client')return;const p=P(d.id)||S.players[0],k=d.k&&cost(d.k,'pack')?d.k:cost(p.kind,'pack')?p.kind:'private',o=items();if(!o.length)return toast('Ask '+COACH+' for the price.');
+    form('Pay for lessons',(S.players.length>1?F('Player',`<select name="p" id="pp">${opt(names(),p.id)}</select>`):`<input type="hidden" name="p" id="pp" value="${p.id}">`)+F('What for',`<select name="w" id="pw">${opt(o,k+'-pack')}</select>`)
+      +`<div class="paybtns">${till.venmo?`<a class="btn venmo" id="vlink" data-how="Venmo" target="_blank" rel="noopener" href="${esc(venmo(k+'-pack',p))}">Pay with Venmo</a>`:''}${till.zelle?`<button type="button" class="zelle" data-how="Zelle" data-a="copyz">Pay with Zelle</button>`:''}</div>
+      <div id="zsteps" class="zsteps" hidden><b>${esc(till.zelle)}</b> is copied.<ol><li>Open your bank app and tap Zelle.</li><li>Paste it in${till.name?', and check it says '+esc(till.name):''}.</li><li>Send <b id="amt">${usd(cost(k,'pack'))}</b>.</li></ol></div><input type="hidden" name="how" id="how" value=""><small>You pay in Venmo or your bank, not on this site. </small>`,'I sent the payment',f=>{
+      const[a,w]=f.w.split('-');Cloud.ask({id:uid()+uid(),pid:f.p,date:today(),msg:(items().find(x=>x[0]===f.w)||[0,''])[1]+(f.how?' by '+f.how:''),pay:w});toast('Thanks! '+COACH+' will add your lessons.')})},
+  copyz(){navigator.clipboard?.writeText(till.zelle).catch(()=>{});$('#zsteps').hidden=false;$('#zsteps').scrollIntoView({block:'nearest'})},
+  ok(d){mark();const r=S.requests.find(x=>x.id===d.id),p=P(r.pid);
+    if(r.pay){const n=r.pay==='one'?1:PACK;p.total=left(p)+n;p.used=0;S.requests=S.requests.filter(x=>x!==r);return save(n+' lesson'+(n>1?'s':'')+' added for '+first(p))}
+    if(p.extra.some(x=>x.date===r.date))p.extra=p.extra.filter(x=>x.date!==r.date);else p.skip.push(r.date);S.requests=S.requests.filter(x=>x!==r);save('Lesson cancelled. Add a new time in Schedule.')},
   miss(d){mark();P(d.id).skip.push(d.d);save('Marked as not taught')},
   no(d){mark();S.requests=S.requests.filter(x=>x.id!==d.id);save('Request dismissed')},
   practice(d){if(who==='coach')return toast('This is a preview. '+first(P(d.id))+' uses this from their own login.');
@@ -453,10 +526,12 @@ async function restore(o){
   save('Brought back '+o.players.length+' players');
 }
 const event_ok=m=>{const b=$('[data-a=copy]');if(b)b.textContent=m};
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a])A[b.dataset.a](b.dataset)});
-document.addEventListener('input',e=>{const t=e.target;if(t.id==='qm'){drafts[t.dataset.id].msg=t.value}else if(t.id==='dq'){dq=t.value;$('#dlist').innerHTML=dlist()}else if(t.id==='q'){q=t.value;$('#plist').innerHTML=plist()}else if(t.type==='range')t.parentNode.querySelector('output').textContent=t.value});
+document.addEventListener('click',e=>{const n=e.target.closest('#dock a,.tabs a,.brand');if(n&&n.hash===location.hash)scrollTo({top:0,behavior:'smooth'});const h=e.target.closest('[data-how]');if(h)$('#how').value=h.dataset.how;const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a])A[b.dataset.a](b.dataset)});
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='qm'){drafts[t.dataset.id].msg=t.value}else if(t.id==='pk'){pk=t.value;$('#picks').innerHTML=picks()}else if(t.id==='dq'){dq=t.value;$('#dlist').innerHTML=dlist()}else if(t.id==='q'){q=t.value;$('#plist').innerHTML=plist()}else if(t.type==='range')t.parentNode.querySelector('output').textContent=t.value});
 document.addEventListener('change',async e=>{const t=e.target;
-  if(t.id==='qp'){qp=t.value;render()}else if(t.id==='dl'){dl=t.value;$('#dlist').innerHTML=dlist()}
+  if(t.id==='pw'||t.id==='pp'){const p=P($('#pp').value),w=$('#pw').value;if($('#vlink'))$('#vlink').href=venmo(w,p);if($('#amt'))$('#amt').textContent=usd(cost(...w.split('-')))}
+  else if(t.id==='hq'){hq=t.value;render()}
+  else if(t.id==='qp'){qp=t.value;render()}else if(t.id==='dl'){dl=t.value;$('#dlist').innerHTML=dlist()}
   else if(t.id==='as')location.hash='me-'+t.value;
   else if(t.id==='per')$('#rep').value=reportText(P(t.dataset.id),+t.value);
   else if(t.id==='file'&&t.files[0]){let o=null;try{o=clean(JSON.parse(await t.files[0].text()))}catch(x){}t.value='';if(!o)return toast("That file isn't an academy backup.");if(Cloud.on){if(confirm('Bring back '+o.players.length+' players from this file? Anyone not in the file stays.'))restore(o)}else if(confirm('Replace what is here with '+o.players.length+' players from the backup?')){mark();S=o;save('Backup restored')}}
@@ -476,6 +551,8 @@ if(Cloud.on)Cloud.start({
   players(l,since){const c=clean({players:l,since});c.players.sort((a,b)=>a.name.localeCompare(b.name));base=new Map(JSON.parse(JSON.stringify(c.players)).map(p=>[p.id,p]));S={...c,requests:S.requests};if(who==='coach'||who==='client')soft()},
   requests(l){S.requests=clean({players:[],requests:l}).requests;if(who==='coach'||who==='client')soft()},
   signups(l){joins=l.filter(j=>str(j.email));if(who==='coach')soft()},
+  prices(d){if(d)shop=Object.fromEntries(Object.keys(KINDS).map(k=>[k,{one:num(d[k]?.one,0,5000,0),pack:num(d[k]?.pack,0,5000,0),each:!!d[k]?.each}]));if(drawn)soft()},
+  till(d){till=d?{venmo:str(d.venmo),zelle:str(d.zelle),name:str(d.name)}:{};if(who==='coach'||who==='client')soft()},
   waiting(d){wait=d;if(who==='new')soft()},
   error(c){toast(WHY[c]||'Something went wrong. Try again.')}
 });
