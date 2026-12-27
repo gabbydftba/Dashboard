@@ -40,7 +40,7 @@ const Cloud=(()=>{
     if(role==='coach'&&(meta.v||0)>V)return h.state('old');
     if(role==='coach')await coach();else client();
   }
-  const watch=(q,fn)=>stops.push(fs.onSnapshot(q,{includeMetadataChanges:true},fn,say));
+  const watch=(q,fn,bad=say)=>stops.push(fs.onSnapshot(q,{includeMetadataChanges:true},fn,bad));
   /* Hold the first page until the server has answered, so an old copy is never saved over newer data. Offline, use the copy on this device. */
   function players(q,then){
     let last='',slow=setTimeout(()=>{slow=0;if(held)held()},navigator.onLine?6000:600),held=null;
@@ -48,7 +48,7 @@ const Cloud=(()=>{
     watch(q,s=>{
       const go=()=>{held=null;clearTimeout(slow);const list=s.docs.map(d=>({...d.data(),id:d.id}));raw=new Map(list.map(p=>[p.id,p]));const c=canon(list.map(({at,...p})=>p));if(live&&c===last)return;last=c;const first=!live;live=true;then(list,first)};
       if(!live&&s.metadata.fromCache&&slow)held=go;else go();
-    });
+    },e=>{live?say(e):(console.warn(e),h.state('offline'))});
   }
   const requests=q=>watch(q,s=>{const l=s.docs.map(d=>({...d.data(),id:d.id}));reqs=new Map(l.map(r=>[r.id,r]));h.requests(l)});
 
