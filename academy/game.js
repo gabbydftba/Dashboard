@@ -71,7 +71,7 @@ function tennis(root){
     const mine=b.dir>0,w=mine?mySwing:aiSwing,left=(mine?1-b.v:b.v)/b.sp;
     if(left<=.3&&w.t<0){w.t=.3-left;w.s=b.u+b.du*left>=(mine?mx:ax)?1:-1}
     for(const x of[mySwing,aiSwing])if(x.t>=0){x.t+=dt;if(x.t>.7)x.t=-1}
-    const hit=(x)=>{const o=(b.u-x)/PW;if(Math.abs(o)>1.12)return false;b.dir*=-1;b.sp=Math.min(1.5,b.sp*1.045);b.du=(Math.max(-.86,Math.min(.86,b.u*.35+o*.6+(Math.random()-.5)*.35))-b.u)*b.sp;rally++;if(rally>best)best=rallyaim=(Math.random()-.5)*(.34+Math.min(.5,rally*.035));show();return true};
+    const hit=(x)=>{const o=(b.u-x)/PW;if(Math.abs(o)>1.12)return false;b.dir*=-1;b.sp=Math.min(1.5,b.sp*1.045);b.du=(Math.max(-.86,Math.min(.86,b.u*.35+o*.6+(Math.random()-.5)*.35))-b.u)*b.sp;rally++;if(rally>best)best=rally;aim=(Math.random()-.5)*(.34+Math.min(.5,rally*.035));show();return true};
     if(b.dir>0&&b.v>=1){b.v=1;if(!hit(mx))point(false)}else if(b.dir<0&&b.v<=0){b.v=0;if(!hit(ax))point(true)}
   }
   function loop(t){if(!run||!cv.isConnected)return;const dt=Math.min(.033,(t-last)/1000);last=t;step(dt);draw();if(run)requestAnimationFrame(loop)}
