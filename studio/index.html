@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gabby Poux · Design Studio</title>
+<meta name="description" content="Graphic design by Gabrielle Poux, Atlanta.">
+<meta property="og:title" content="Gabby Poux · Design Studio">
+<meta property="og:description" content="Graphic design by Gabrielle Poux, Atlanta.">
+<meta property="og:image" content="https://gabbydftba.github.io/Dashboard/studio/img/computer-wide.webp">
+<meta name="theme-color" content="#7fb2f0">
+<link rel="icon" href="img/disco-ball.webp">
+<link rel="preload" as="image" href="img/computer-wide.webp" media="(min-aspect-ratio: 3/4)">
+<link rel="preload" as="image" href="img/computer-tall.webp" media="(max-aspect-ratio: 3/4)">
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<div class="sky" aria-hidden="true">
+  <span class="cloud c1"></span><span class="cloud c2"></span><span class="cloud c3"></span><span class="cloud c4"></span>
+</div>
+
+<header class="top">
+  <span class="mark">Gabby Poux</span>
+  <span class="tag">Design studio · Atlanta</span>
+</header>
+
+<main class="stage">
+  <div class="float f1" aria-hidden="true"><img src="img/disco-ball.webp" alt=""></div>
+  <div class="float f2" aria-hidden="true"><img src="img/cherries.webp" alt=""></div>
+  <div class="float f3" aria-hidden="true"><img src="img/daisy.webp" alt=""></div>
+  <div class="float f4" aria-hidden="true"><img src="img/tennis-ball.webp" alt=""></div>
+  <div class="float f5" aria-hidden="true"><img src="img/floppy.webp" alt=""></div>
+  <div class="float f6" aria-hidden="true"><img src="img/chrome-knot.webp" alt=""></div>
+
+  <div class="computer">
+    <picture>
+      <source media="(max-aspect-ratio: 3/4)" srcset="img/computer-tall.webp">
+      <img class="pc" src="img/computer-wide.webp" alt="An old cream computer whose screen shows Gabby's designs">
+    </picture>
+    <div class="screen" id="screen">
+      <div class="layers" id="layers"></div>
+      <div class="title">
+        <h1>GABBY<br>POUX</h1>
+        <p>graphic design</p>
+      </div>
+      <svg class="badge" viewBox="0 0 100 100" aria-hidden="true">
+        <defs><path id="ring" d="M50,50 m-36,0 a36,36 0 1,1 72,0 a36,36 0 1,1 -72,0"/></defs>
+        <circle cx="50" cy="50" r="48" />
+        <text><textPath href="#ring">NEW WORK ✦ NEW WORK ✦ NEW WORK ✦ </textPath></text>
+        <text class="star" x="50" y="58" text-anchor="middle">✦</text>
+      </svg>
+      <div class="glass" aria-hidden="true"></div>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <a href="mailto:gabbyasanipoux@gmail.com">Work with me</a>
+  <span>© Gabrielle Poux</span>
+</footer>
+
+<div class="viewer" id="viewer" hidden>
+  <button class="close" id="close" aria-label="Close">×</button>
+  <img id="big" alt="">
+</div>
+
+<script src="studio.js"></script>
+</body>
+</html>
