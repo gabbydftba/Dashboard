@@ -6,7 +6,7 @@ body.locked{overflow:hidden}
 .page{max-width:1240px;margin:auto;padding:36px 28px 56px;display:grid;gap:var(--gap)}
 .page>*{min-width:0}
 header{background:var(--cream);border-radius:28px;padding:26px 30px;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:20px}
-h1{font:400 clamp(58px,10vw,104px)/1.25 Pacifico,"Brush Script MT",cursive;color:var(--rose);margin:0 0 4px}
+h1{font:400 clamp(58px,10vw,104px)/1.7 Pacifico,"Brush Script MT",cursive;color:var(--rose);margin:0 0 4px}
 #hello{font-weight:700;font-size:19px}
 #date{color:var(--mute)}
 .tools{display:flex;flex-wrap:wrap;gap:8px}
