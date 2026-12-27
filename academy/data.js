@@ -2,6 +2,17 @@
    This repository is public. Never put real client details in this file. */
 const ACADEMY = 'Gabby P Tennis';
 
+/* Home page slideshow. To use your own pictures, upload them to the photos folder and change the file names here.
+   photo = the picture, phone = an optional taller one for phones, title and text = the words on top (leave title out for a plain photo). */
+const INSTAGRAM = 'hardcourthouse';
+const SLIDES = [
+  {photo:'photos/my-tennis-wide.jpg',    phone:'photos/my-tennis-tall.jpg',    title:'Your tennis in one place', text:'Next lesson, lessons left, goals and homework'},
+  {photo:'photos/progress-wide.jpg',     phone:'photos/progress-tall.jpg',     title:'See the progress',         text:'Five skills scored as you improve'},
+  {photo:'photos/lesson-plans-wide.jpg', phone:'photos/lesson-plans-tall.jpg', title:'A plan for every level',   text:'Orange ball, beginner, intermediate and advanced'},
+  {photo:'photos/schedule-wide.jpg',     phone:'photos/schedule-tall.jpg',     title:'Lessons that stay organized', text:'The whole week on one screen'},
+  {photo:'photos/free-training-wide.jpg',phone:'photos/free-training-tall.jpg',title:'Free training at home',    text:'Short sessions anyone can do'}
+];
+
 const SEGMENTS = [
   {name:'Technique',        color:'#58a6ff'},
   {name:'Footwork',         color:'#3fb950'},

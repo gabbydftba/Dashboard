@@ -114,11 +114,26 @@ const sample=()=>S.sample?`<div class="sample"><span>These are sample players, s
 function home(){
     return`<div class="hero"><div class="in"><h1>Tennis training you can see working</h1><p>Lessons, goals and progress in one place, from a first orange ball to match day.</p>
   <div class="acts"><a class="btn go" href="#me">Player demo</a><a class="btn" href="#overview">Coach dashboard</a></div></div>
-  <div class="game" id="game"><canvas tabindex="0" role="application" aria-label="Tennis game. Press Enter to play, then use the left and right arrow keys."></canvas><div class="msg" data-msg>Tap to play, slide to swing</div><div class="pts" data-score></div></div></div>
+  ${show()}</div>
   <div class="wrap"><h2 style="font-size:24px">Five things we coach and track</h2><div class="seg">${[['Technique','Clean, repeatable strokes'],['Footwork','Balance, first step and recovery'],['Mental toughness','Routines that hold up under pressure'],['Confidence','Trusting your game and competing'],['Self-improvement','Goals, habits and home practice']].map((s,i)=>`<div style="--c:${SEGMENTS[i].color}"><i></i><span><b>${s[0]}</b><br><small>${s[1]}</small></span></div>`).join('')}</div>
   <div class="head"><div><h2 style="font-size:24px">Free training</h2><p class="dim">Do these at home. No account needed.</p></div><a class="btn" href="#training">See all</a></div>${cards(TRAINING.slice(0,3))}</div>`;
 }
 const cards=a=>`<div class="cards">${a.map(x=>`<article class="box"><div class="pad"><h3 style="font-size:18px;margin-bottom:8px">${esc(x.t)}</h3>${tag(SEGMENTS[x.s].name,SEGMENTS[x.s].color)}<p style="margin-top:8px"><small>${x.m} min · ${esc(x.l)} · ${esc(x.need)}</small></p><ol>${x.d.map(d=>`<li>${esc(d)}</li>`).join('')}</ol></div></article>`).join('')}</div>`;
+/* home page slideshow: the list is SLIDES in data.js */
+const show=()=>`<section class="show" id="show" aria-label="What you get" aria-roledescription="slideshow"><div class="reel" tabindex="0">${SLIDES.map((x,i)=>`<figure aria-label="${i+1} of ${SLIDES.length}"><picture>${x.phone?`<source media="(max-width:600px)" srcset="${esc(x.phone)}">`:''}<img src="${esc(x.photo)}" alt="${esc(x.alt||x.title)}" ${i?'loading="lazy"':''}></picture>${x.title?`<figcaption><b>${esc(x.title)}</b>${x.text?`<span>${esc(x.text)}</span>`:''}</figcaption>`:''}</figure>`).join('')}</div>
+  <div class="ctl"><button data-s="-1" aria-label="Previous slide">\u2039</button><div class="dots">${SLIDES.map((_,i)=>`<button data-to="${i}" aria-label="Slide ${i+1}"></button>`).join('')}</div><button data-s="1" aria-label="Next slide">\u203a</button></div>
+  ${INSTAGRAM?`<a class="btn" href="https://www.instagram.com/${esc(INSTAGRAM)}/" target="_blank" rel="noopener">See more on Instagram, @${esc(INSTAGRAM)}</a>`:''}</section>`;
+function slideshow(root){
+  const reel=root.querySelector('.reel'),dots=[...root.querySelectorAll('[data-to]')],n=dots.length;let at=0,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const mark=()=>{at=Math.max(0,Math.min(n-1,Math.round(reel.scrollLeft/reel.clientWidth)));dots.forEach((d,i)=>i===at?d.setAttribute('aria-current','true'):d.removeAttribute('aria-current'))};
+  const go=i=>reel.scrollTo({left:((i+n)%n)*reel.clientWidth,behavior:still?'auto':'smooth'});
+  reel.addEventListener('scroll',mark,{passive:true});mark();
+  /* plays by itself until someone touches it */
+  const t=setInterval(()=>{if(!reel.isConnected)return clearInterval(t);if(!still&&!document.hidden)go(at+1)},5000),stop=()=>clearInterval(t);
+  reel.addEventListener('pointerdown',stop);reel.addEventListener('wheel',e=>{if(Math.abs(e.deltaX)>Math.abs(e.deltaY))stop()},{passive:true});
+  root.addEventListener('click',e=>{const b=e.target.closest('[data-s],[data-to]');if(!b)return;stop();go(b.dataset.to?+b.dataset.to:at+ +b.dataset.s)});
+  reel.addEventListener('keydown',e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key];if(k){e.preventDefault();stop();go(at+k)}});
+}
 function overview(){
   const t=today(),td=on(t),low=S.players.filter(p=>p.total&&left(p)<=2),nop=S.players.filter(p=>!p.total&&next(p,1).length),du=S.players.filter(due);let wk=0;for(let i=0;i<7;i++)wk+=on(add(t,i)).length;
   return`<div class="wrap">${sample()}<div class="head"><div><h1>${nice(t,{weekday:'long',month:'long',day:'numeric'})}</h1></div><button data-a="sync">Sync calendar</button><button class="go" data-a="edit">Add player</button></div>
@@ -193,7 +208,7 @@ function render(){
   else if(r.startsWith('me')){role='me';const p=P(pid)||S.players[0];h=p?me(p):`<div class="wrap">${empty('Add a player in the coach dashboard first.')}</div>`}
   else{role='coach';h=r==='players'?players():r==='schedule'?schedule():r==='plans'?plans():r.startsWith('player-')&&P(pid)?player(P(pid)):(r='overview',overview())}
   $('#app').innerHTML=h;
-  if($('#game'))tennis($('#game'));
+  if($('#show'))slideshow($('#show'));
   const T=role==='coach'?[['overview','Overview'],['players','Players',S.players.length],['schedule','Schedule'],['plans','Lesson plans'],['training','Free training']]:role==='me'?[['me','My tennis'],['training','Free training']]:[['home','Home'],['training','Free training']];
   $('#top').innerHTML=`<div class="bar"><a class="brand" href="#home"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#d9f04a"/><path d="M6 5c6 5 6 17 0 22M26 5c-6 5-6 17 0 22" fill="none" stroke="#0d1117" stroke-width="2.200"/></svg>${esc(ACADEMY)}</a>${role==='coach'?'<a class="btn" href="#me">Player view</a>':'<a class="btn" href="#overview">Coach view</a>'}</div>
   <nav class="tabs" aria-label="Main">${T.map(([k,n,c])=>`<a href="#${k}" ${r===k||k==='players'&&r.startsWith('player-')||k==='me'&&r.startsWith('me')?'aria-current="page"':''}><span>${n}${c!=null?`<span class="n" style="display:inline-block;padding:0 6px">${c}</span>`:''}</span></a>`).join('')}</nav>`;

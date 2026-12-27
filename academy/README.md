@@ -2,7 +2,8 @@
 
 A coach dashboard, a player view, four lesson plans and free training. Plain HTML, CSS and JavaScript with no build step.
 
-- `data.js`: academy name, lesson plans, free training and sample players. Edit this to change content.
+- `photos/`: pictures for the home page slideshow, listed in `SLIDES` in `data.js`.
+- `data.js`: academy name, slideshow, lesson plans, free training and sample players. Edit this to change content.
 - `app.js`: the pages and saving.
 - `style.css`: the look.
 
