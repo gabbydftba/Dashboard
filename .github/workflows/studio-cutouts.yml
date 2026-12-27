@@ -1,0 +1,40 @@
+# Runs by itself whenever something changes in studio/designs: takes the backgrounds off and updates the studio site.
+name: Studio cut-outs
+on:
+  push:
+    branches: [main]
+    paths: ['studio/designs/**', 'studio/tools/cutout.py']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: studio-cutouts
+jobs:
+  cut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/cache@v4
+        id: model
+        with: { path: ~/isnet.onnx, key: isnet-general-use-fc16ebd8 }
+      - if: steps.model.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 3 -o ~/isnet.onnx https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx
+          echo "fc16ebd8b0c10d971d3513d564d01e29  $HOME/isnet.onnx" | md5sum -c
+      - run: pip install -q onnxruntime opencv-python-headless numpy pillow pillow-heif pypdfium2
+      - run: python studio/tools/cutout.py ~/isnet.onnx
+      - name: Save
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          git add -A studio/cutouts studio/designs.json
+          if git diff --cached --quiet; then echo "Nothing new"; exit 0; fi
+          git config user.name "Studio cut-outs"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Studio: new cut-outs"
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done
+          # a push made by GitHub itself doesn't refresh the site, so ask for it
+          gh api -X POST repos/${{ github.repository }}/pages/builds
