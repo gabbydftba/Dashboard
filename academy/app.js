@@ -235,6 +235,15 @@ function reportText(p,m){
    Client: Sam                                                                                    */
 function readDate(s){const m=s.trim().match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);if(!m)return'';const y=m[3]?(+m[3]<100?2000+ +m[3]:+m[3]):new Date().getFullYear();let d=new Date(y,m[1]-1,+m[2],12);if(d.getMonth()!==m[1]-1)return'';if(!m[3]&&iso(d)<add(today(),-60))d=new Date(y+1,m[1]-1,+m[2],12);return iso(d)}
 function readTime(s,like){if(/^noon$/i.test(s))return'12:00';const m=s.match(/^(\d{1,2})(?::(\d\d))?\s*(am|pm)?$/i);if(!m||+m[1]>23||+(m[2]||0)>59)return'';let h=+m[1];const p=(m[3]||like||'').toLowerCase();if(p&&h<=12)h=h%12+(p==='pm'?12:0);else if(!p&&h<8)h+=12;return String(h).padStart(2,'0')+':'+(m[2]||'00')}
+/* What Shortcuts writes when dates keep their default look: "Dec 29, 2026 at 12:00 PM Dec 29, 2026 at 1:00 PM Sam" */
+function readPlain(s){
+  s=s.replace(/[\u00a0\u2009\u202f]/g,' ');
+  const D='((?:[a-z]+,? )?[a-z]{3,9}\\.? \\d{1,2},? \\d{4}|\\d{1,2}/\\d{1,2}/\\d{2,4}),?(?: at)? (\\d{1,2}:\\d\\d(?::\\d\\d)?(?: ?[ap]m)?)',m=s.match(new RegExp('^'+D+'\\s*(?:-|\u2013|to)?\\s*'+D+'\\s+(.+)$','i'));if(!m)return null;
+  const day=x=>{if(/\//.test(x))return readDate(x);const q=x.match(/([a-z]{3})[a-z]*\.? (\d{1,2}),? (\d{4})$/i),k=q?'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(q[1].toLowerCase()):-1;return k<0||k%3?'':iso(new Date(+q[3],k/3,+q[2],12))};
+  const tm=x=>{const q=x.match(/^(\d{1,2}):(\d\d)(?::\d\d)?\s*([ap])?/i);let h=+q[1];if(q[3])h=h%12+(q[3].toLowerCase()==='p'?12:0);return String(h).padStart(2,'0')+':'+q[2]};
+  const a=day(m[1]),b=day(m[3]),t=tm(m[2]),e=tm(m[4]),mn=x=>{const[h,i]=x.split(':');return h*60+ +i};if(!a||!b)return null;
+  return{name:m[5].trim(),date:a,time:t,mins:gap(a,b)*1440+mn(e)-mn(t)||1440,court:'',weekly:false};
+}
 function readLesson(s){
   const T='noon|\\d{1,2}(?::\\d\\d)?\\s*(?:am|pm)?',m=s.match(new RegExp('^(every\\s+)?([a-z]+|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?)\\s+(?:at\\s+)?('+T+')(?:\\s*(?:-|\u2013|to)\\s*('+T+'))?\\s+(.+)$','i'));if(!m)return null;
   let rest=m[5],from='',court='';rest=rest.replace(/\s+from\s+(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\s*$/i,(_,d)=>{from=readDate(d);return''}).replace(/\s*@\s*(.+)$/,(_,p)=>{court=p.trim();return''});
@@ -253,7 +262,7 @@ function sync(text,auto){
   let skipped=0;const L=text.split(/\n+/).map(s=>s.trim()).filter(Boolean),bad=[],les=[],oth=[];let full=false;
   for(const l of L){
     if(/^lessons? update$/i.test(l)){full=true;continue}
-    let m=l.match(/^lessons?:\s*(.+)$/i);if(m){const x=readLesson(m[1]);if(!x)bad.push(l);else if(auto&&notName(x))skipped++;else les.push(x);continue}
+    let m=l.match(/^lessons?:\s*(.+)$/i);if(m){const x=readPlain(m[1])||readLesson(m[1]);if(!x)auto?skipped++:bad.push(l);else if(auto&&notName(x))skipped++;else les.push(x);continue}
     m=l.match(/^package:\s*(.+?),\s*(\d+)\s*of\s*(\d+)\s*used$/i);if(m){oth.push(()=>{const p=person(m[1]);p.used=+m[2];p.total=+m[3]});continue}
     m=l.match(/^done:\s*([^,]+),\s*(.+)$/i);if(m){const d=m[2].split(',').map(readDate).filter(Boolean);if(d.length){oth.push(()=>{const p=person(m[1]);for(const x of d){if(!p.log.some(y=>y.date===x))p.log.push({date:x,focus:-1,note:''});if(x<p.start)p.start=x}p.log.sort((a,b)=>a.date<b.date?1:-1)});continue}}
     m=l.match(/^client:\s*(.+)$/i);if(m){oth.push(()=>person(m[1]));continue}
