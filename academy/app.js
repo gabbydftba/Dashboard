@@ -114,7 +114,7 @@ const sample=()=>S.sample?`<div class="sample"><span>These are sample players, s
 function home(){
     return`<div class="hero"><div class="in"><h1>Tennis training you can see working</h1><p>Lessons, goals and progress in one place, from a first orange ball to match day.</p>
   <div class="acts"><a class="btn go" href="#me">Player demo</a><a class="btn" href="#overview">Coach dashboard</a></div></div>
-  <div class="game" id="game"><canvas tabindex="0" role="application" aria-label="Ping-pong game. Press Enter to play, then use the left and right arrow keys."></canvas><div class="msg" data-msg>Tap to play, slide to move</div><div class="pts" data-score></div></div></div>
+  <div class="game" id="game"><canvas tabindex="0" role="application" aria-label="Tennis game. Press Enter to play, then use the left and right arrow keys."></canvas><div class="msg" data-msg>Tap to play, slide to swing</div><div class="pts" data-score></div></div></div>
   <div class="wrap"><h2 style="font-size:24px">Five things we coach and track</h2><div class="seg">${[['Technique','Clean, repeatable strokes'],['Footwork','Balance, first step and recovery'],['Mental toughness','Routines that hold up under pressure'],['Confidence','Trusting your game and competing'],['Self-improvement','Goals, habits and home practice']].map((s,i)=>`<div style="--c:${SEGMENTS[i].color}"><i></i><span><b>${s[0]}</b><br><small>${s[1]}</small></span></div>`).join('')}</div>
   <div class="head"><div><h2 style="font-size:24px">Free training</h2><p class="dim">Do these at home. No account needed.</p></div><a class="btn" href="#training">See all</a></div>${cards(TRAINING.slice(0,3))}</div>`;
 }
@@ -193,7 +193,7 @@ function render(){
   else if(r.startsWith('me')){role='me';const p=P(pid)||S.players[0];h=p?me(p):`<div class="wrap">${empty('Add a player in the coach dashboard first.')}</div>`}
   else{role='coach';h=r==='players'?players():r==='schedule'?schedule():r==='plans'?plans():r.startsWith('player-')&&P(pid)?player(P(pid)):(r='overview',overview())}
   $('#app').innerHTML=h;
-  if($('#game'))pingPong($('#game'));
+  if($('#game'))tennis($('#game'));
   const T=role==='coach'?[['overview','Overview'],['players','Players',S.players.length],['schedule','Schedule'],['plans','Lesson plans'],['training','Free training']]:role==='me'?[['me','My tennis'],['training','Free training']]:[['home','Home'],['training','Free training']];
   $('#top').innerHTML=`<div class="bar"><a class="brand" href="#home"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#d9f04a"/><path d="M6 5c6 5 6 17 0 22M26 5c-6 5-6 17 0 22" fill="none" stroke="#0d1117" stroke-width="2.200"/></svg>${esc(ACADEMY)}</a>${role==='coach'?'<a class="btn" href="#me">Player view</a>':'<a class="btn" href="#overview">Coach view</a>'}</div>
   <nav class="tabs" aria-label="Main">${T.map(([k,n,c])=>`<a href="#${k}" ${r===k||k==='players'&&r.startsWith('player-')||k==='me'&&r.startsWith('me')?'aria-current="page"':''}><span>${n}${c!=null?`<span class="n" style="display:inline-block;padding:0 6px">${c}</span>`:''}</span></a>`).join('')}</nav>`;
