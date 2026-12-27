@@ -7,7 +7,7 @@
 <meta name="description" content="Graphic design by Gabrielle Poux, Atlanta.">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="img/disco-ball.webp">
-<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="studio.css?v=3">
 </head>
 <body class="gallery" data-page="gallery">
 <header class="g-top">
@@ -20,18 +20,22 @@
   <section class="g-intro">
     <p class="kicker">Portfolio · Gabby Poux</p>
     <h1>Stoner's Club<br>Design Co.</h1>
-    <p class="note">Tap any piece to see it up close.</p>
+    <p class="note">Logos, patches and clothing graphics. Tap any piece to see it up close.</p>
   </section>
   <div class="rows" id="rows"></div>
+  <section class="shop">
+    <div class="shop-head"><h2>All designs</h2><span id="count"></span></div>
+    <div class="grid" id="grid"></div>
+  </section>
 </main>
 
 <footer class="g-foot">© Stoner's Club Design Co. · Gabrielle Poux</footer>
 
 <div class="viewer" id="viewer" hidden>
   <button class="close" id="close" aria-label="Close">×</button>
-  <img id="big" alt="">
+  <figure><img id="big" alt=""><figcaption id="cap"></figcaption></figure>
 </div>
 
-<script src="studio.js"></script>
+<script src="studio.js?v=3"></script>
 </body>
 </html>

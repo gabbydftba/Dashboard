@@ -6,8 +6,10 @@
   var viewer = document.getElementById('viewer');
   var big = document.getElementById('big');
 
-  function show(src, alt) {
+  var cap = document.getElementById('cap');
+  function show(src, alt, name) {
     big.src = src; big.alt = alt || '';
+    if (cap) cap.textContent = name || '';
     viewer.hidden = false;
     document.getElementById('close').focus();
   }
@@ -18,7 +20,10 @@
   function items(designs) {
     var list = designs.map(function (d) {
       var size = /\bbig\b/i.test(d.from) ? 1.3 : /\bsmall\b/i.test(d.from) ? 0.7 : 1;
-      return { src: 'cutouts/' + d.file, alt: 'Design by Gabby Poux', size: size, zoom: true };
+      var name = d.from.replace(/\.[a-z0-9]+$/i, '').replace(/\b(big|small|keep)\b/gi, '').replace(/\s+/g, ' ').trim()
+        .replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+      var kind = /patch|badge/i.test(name) ? 'Patch' : /wordmark|arc/i.test(name) ? 'Wordmark' : /mascot/i.test(name) ? 'Character' : 'Logo';
+      return { src: 'cutouts/' + d.file, alt: name + ', design by Gabby Poux', name: name, kind: kind, size: size, zoom: true };
     });
     // until there are enough designs, the 3D objects keep things full
     for (var i = 0; list.length < 9; i++) {
@@ -48,7 +53,7 @@
       b.type = 'button';
       b.setAttribute('aria-label', 'Open design');
       if (copy) b.tabIndex = -1;
-      b.addEventListener('click', function () { show(it.src, it.alt); });
+      b.addEventListener('click', function () { show(it.src, it.alt, it.name); });
     } else b.setAttribute('aria-hidden', 'true');
     return b;
   }
@@ -75,15 +80,30 @@
     var host = document.getElementById('rows');
     var real = list.filter(function (it) { return it.zoom; });
     if (real.length >= 3) list = real; // in the studio, only her work once there's enough
-    var n = Math.min(3, Math.max(1, Math.ceil(list.length / 3)));
+    // the shop grid lists every design, A to Z
+    var grid = document.getElementById('grid');
+    if (grid) {
+      var all = list.filter(function (it) { return it.zoom; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+      document.getElementById('count').textContent = all.length + ' pieces';
+      all.forEach(function (it) {
+        var c = document.createElement('button');
+        c.type = 'button'; c.className = 'card';
+        c.innerHTML = '<span class="tile"><img loading="lazy" decoding="async" alt=""></span><span class="name"></span><span class="kind"></span>';
+        c.querySelector('img').src = it.src; c.querySelector('img').alt = it.alt;
+        c.querySelector('.name').textContent = it.name; c.querySelector('.kind').textContent = it.kind;
+        c.addEventListener('click', function () { show(it.src, it.alt, it.name); });
+        grid.appendChild(c);
+      });
+    }
+    var n = 1;
     for (var r = 0; r < n; r++) {
       var mine = list.filter(function (_, idx) { return idx % n === r; });
-      while (mine.length < 4) mine = mine.concat(mine);
+      while (mine.length < 6) mine = mine.concat(mine);
       var row = document.createElement('div');
       row.className = 'row' + (r % 2 ? ' reverse' : '');
       var layer = document.createElement('div');
       layer.className = 'layer';
-      layer.style.animationDuration = (mine.length * 9 + r * 7) + 's';
+      layer.style.animationDuration = (mine.length * 5) + 's';
       for (var copy = 0; copy < 2; copy++) mine.forEach(function (it, idx) { layer.appendChild(piece(it, copy, idx, null)); });
       row.appendChild(layer); host.appendChild(row);
     }
