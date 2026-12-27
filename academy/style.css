@@ -146,3 +146,9 @@ fieldset{display:grid;gap:12px;margin:0;padding:12px 14px 14px;border:1px solid 
 .end.main{justify-content:stretch}.end.main .go{width:100%}.paybtns button{min-height:50px;font-size:16px;color:#fff}.doing button{white-space:normal;line-height:1.2}
 .stats.three div{border-top:0!important;border-left:1px solid var(--line)!important}.stats.three div:first-child{border-left:0!important}
 @media(max-width:959px){.slot{grid-template-columns:1fr auto;padding:14px 16px;column-gap:12px}.slot>*{grid-column:1}.slot button{grid-column:2;grid-row:1/span 3;align-self:center;margin:0!important}.slot a{font-size:16px;font-weight:600}}
+/* packages on Home */
+.pack .stage{display:block;margin-top:2px;font-weight:500}.pack .stage.low{color:var(--warn)}.pack small{display:block;margin-top:8px}
+.steps{display:flex;gap:5px;margin-top:8px}.steps i{flex:1;max-width:30px;height:26px;border:1px solid var(--line);border-radius:6px;color:var(--dim);font-style:normal;font-weight:600;font-size:12px;line-height:24px;text-align:center}
+.steps i.done{border-color:var(--ball);background:var(--ball);color:#0d1117}.steps i.now{border:2px solid var(--ball);color:var(--ink);line-height:22px}
+.meter{height:8px;max-width:260px;margin-top:10px;border-radius:4px;background:var(--hi);overflow:hidden}.meter i{display:block;height:100%;background:var(--ball)}
+.split{padding:10px 16px;border-top:1px solid #21262d;background:var(--bg);color:var(--dim);font-size:13px;font-weight:500}

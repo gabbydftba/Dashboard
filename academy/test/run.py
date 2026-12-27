@@ -32,6 +32,16 @@ def login(p,u):
 OLD={'players':[{'id':'aa1','name':'Mia Vale','age':8,'track':'orange','contact':'Rosa (mom)','start':'2026-01-01','total':5,'used':1,'slots':[{'day':d,'time':'17:00','mins':60,'court':'','from':''} for d in range(7)],'scores':[{'date':'2026-02-01','v':[2,2,2,2,2]}],'log':[{'date':'2026-03-01','focus':1,'note':'Split step'}]},{'id':'bb2','name':'Jon Park','total':10,'used':9}],'requests':[],'since':'2026-01-05'}
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path='/usr/bin/google-chrome' if os.path.exists('/usr/bin/google-chrome') else None,args=['--no-sandbox'])
+    # Home shows every package, most recently seen first
+    import datetime as dt
+    ago=lambda n:(dt.date.today()-dt.timedelta(n)).isoformat()
+    mk=lambda i,name,total,used,seen:{'id':i,'name':name,'age':30,'track':'beginner','contact':'','start':'2026-01-01','total':total,'used':used,'slots':[],'log':[{'date':ago(d),'focus':-1,'note':''} for d in seen]}
+    PK={'players':[mk('k1','Quiet Quinn',5,2,[70,80]),mk('k2','Recent Remy',5,3,[1,9]),mk('k3','Done Dana',5,5,[16]),mk('k4','New Nora',5,0,[]),mk('k5','Big Bo',12,7,[4]),mk('k6','Nopack Nat',0,0,[2]),mk('k7','Last Lou',5,4,[3])]}
+    c=ctx(b,cloud=False);p=page(c);p.evaluate("d=>localStorage.setItem('academy-v1',d)",json.dumps(PK));p.goto(URL+'#overview');p.reload();p.wait_for_timeout(400)
+    ok('packages listed by last seen',p.eval_on_selector_all('.pack .main > a','e=>e.map(x=>x.innerText)')==['Recent Remy','Last Lou','Big Bo','Done Dana','Quiet Quinn','New Nora'],p.eval_on_selector_all('.pack .main > a','e=>e.map(x=>x.innerText)'))
+    ok('each shows its stage',p.eval_on_selector_all('.pack .stage','e=>e.map(x=>x.innerText)')==['On lesson 4 of 5','Last lesson is next','On lesson 8 of 12','Finished, all 5 used','On lesson 3 of 5','Not started, 5 to go'],p.eval_on_selector_all('.pack .stage','e=>e.map(x=>x.innerText)'))
+    ok('quiet clients sit under their own line',p.eval_on_selector('.split','e=>e.nextElementSibling.innerText').startswith('Quiet Quinn'));ok('renew only when it is time',p.locator('.pack [data-a=pack]').count()==2)
+    p.evaluate("document.querySelector('.pack').parentElement.scrollIntoView()");shot(p,'packages');c.close()
     # signed out
     c=ctx(b);p=page(c);ok('home open to everyone','Sign in' in txt(p) and 'Player demo' not in txt(p));shot(p,'1-home')
     p.goto(URL+'#training');p.wait_for_timeout(200);ok('free training open to everyone','Free training' in p.inner_text('h1'))

@@ -111,6 +111,17 @@ const chips=p=>{const R=p.rate,u=R.utr&&['UTR',R.utr],a=R.alta&&['ALTA',R.alta],
 const box=(t,body,btn='')=>`<section class="box"><header><h2>${t}</h2>${btn}</header>${body}</section>`;
 const empty=t=>`<p class="empty">${t}</p>`;
 const pips=p=>p.total&&p.total<=24?`<div class="pips ${left(p)<=2?'low':''}">${Array.from({length:p.total},(_,i)=>`<i class="${i<left(p)?'on':''}"></i>`).join('')}</div>`:'';
+/* every package on Home, most recently seen first. Numbered steps: ticked = taught, outlined = the next lesson */
+const seen=p=>p.log.reduce((d,l)=>l.date>d?l.date:d,'');
+const ago=d=>{const n=gap(d,today());return n<=0?'today':n===1?'yesterday':n<14?n+' days ago':n<60?Math.round(n/7)+' weeks ago':Math.round(n/30)+' months ago'};
+const stage=p=>{const l=left(p);return!l?'Finished, all '+p.total+' used':!p.used?'Not started, '+p.total+' to go':(l===1?'Last lesson is next':'On lesson '+(p.used+1)+' of '+p.total)};
+const steps=p=>p.total<=10?`<div class="steps" aria-hidden="true">${Array.from({length:p.total},(_,i)=>`<i class="${i<p.used?'done':i===p.used?'now':''}">${i<p.used?'\u2713':i+1}</i>`).join('')}</div>`:`<div class="meter" aria-hidden="true"><i style="width:${Math.min(100,p.used/p.total*100)}%"></i></div>`;
+function packages(){
+  const a=S.players.filter(p=>p.total).sort((x,y)=>seen(y).localeCompare(seen(x))||x.name.localeCompare(y.name)),quiet=p=>!seen(p)||gap(seen(p),today())>30;
+  const row=p=>`<div class="row pack"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><span class="stage ${left(p)<=1?'low':''}">${stage(p)}</span>${steps(p)}<small>${seen(p)?'Last seen '+nice(seen(p))+', '+ago(seen(p)):'No lessons yet'}</small></div>${left(p)<=1?`<button data-a="pack" data-id="${p.id}">Renew</button>`:''}</div>`;
+  const i=a.findIndex(quiet);
+  return a.length?box('Packages<span class="n">'+a.length+'</span>',(i<0?a:a.slice(0,i)).map(row).join('')+(i<0?'':'<p class="split">Haven't seen in a while</p>'+a.slice(i).map(row).join(''))):'';
+}
 function radar(p){
   const v=now(p),o=p.scores[0].v,pt=(i,r)=>{const a=-Math.PI/2+i*2*Math.PI/5;return[180+Math.cos(a)*r,150+Math.sin(a)*r]},poly=f=>SEGMENTS.map((_,i)=>pt(i,f(i)).map(n=>n.toFixed(1)).join()).join(' ');
   const an=['middle','start','middle','middle','end'];
@@ -161,7 +172,7 @@ function slideshow(root){
   reel.addEventListener('keydown',e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key];if(k){e.preventDefault();stop();go(at+k)}});
 }
 function overview(){
-  const t=today(),td=on(t),left7=add(t,6),low=S.players.filter(p=>p.total&&left(p)<=2),nop=S.players.filter(p=>!p.total&&next(p,1).length),du=S.players.filter(due),un=unlogged();
+  const t=today(),td=on(t),left7=add(t,6),nop=S.players.filter(p=>!p.total&&next(p,1).length),du=S.players.filter(due),un=unlogged();
   let wk=0,nx=null;for(let i=0;i<7;i++)wk+=on(add(t,i)).length;for(let i=1;i<60&&!nx;i++)nx=on(add(t,i))[0]||null;
   const fold=(title,rows)=>rows.length?box(title+`<span class="n">${rows.length}</span>`,rows.slice(0,3).join('')+(rows.length>3?`<details class="more rows"><summary>Show all ${rows.length}</summary>${rows.slice(3).join('')}</details>`:'')):'';
   const todo=[...S.requests.map(r=>{const p=P(r.pid),n=r.pay==='one'?1:PACK;return !p?'':r.pay?`<div class="ask2"><div><b>${esc(p.name)}</b> says they paid<p class="dim">${esc(r.msg)}. Check that it arrived first.</p></div><div class="pair"><button data-a="no" data-id="${r.id}">Not yet</button><button class="go" data-a="ok" data-id="${r.id}">Add ${n} lesson${n>1?'s':''}</button></div></div>`:`<div class="ask2"><div><b>${esc(p.name)}</b> can't make ${dayOf(r.date)}<p class="dim">${esc(r.msg)}</p></div><div class="pair"><button data-a="no" data-id="${r.id}">Keep it</button><button class="go" data-a="ok" data-id="${r.id}">Cancel that lesson</button></div></div>`}),
@@ -175,7 +186,7 @@ function overview(){
   <nav class="tiles" aria-label="At a glance"><a href="#schedule"><b>${wk}</b><small>Next 7 days</small></a><a href="#players"><b>${S.players.length}</b><small>Players</small></a><a href="#past"><b>${S.players.reduce((n,p)=>n+p.log.length,0)}</b><small>Lessons given</small></a></nav>
   </div><div class="stackd">
   ${oldBox()}${who==='coach'&&!canPay()?'<div class="sample" style="margin:0"><span>Add your Venmo or Zelle so clients can pay you from their page.</span><button data-a="shop">Set it up</button></div>':''}
-  ${fold('Packages running low',low.map(p=>`<div class="row"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><small>${packLine(p)}${covers(p)?', covers through '+nice(covers(p)):''}</small>${pips(p)}</div><button data-a="pack" data-id="${p.id}">Renew</button></div>`))}
+  ${packages()}
   ${fold('Progress report due',du.map(p=>`<div class="row"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><small>${p.sent?'Last sent '+nice(p.sent):'None sent yet'}</small></div><button data-a="report" data-id="${p.id}">Write it</button></div>`))}
   ${fold('No package yet',nop.map(p=>`<div class="row"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><small>${next(p,1)[0]?'Next: '+dayOf(next(p,1)[0].date):'Nothing scheduled'}</small></div><button data-a="pack" data-id="${p.id}">Add one</button></div>`))}
   </div></div></div>`;
