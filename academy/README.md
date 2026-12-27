@@ -4,15 +4,17 @@ A coach dashboard, a player view, four lesson plans and free training. Plain HTM
 
 - `photos/`: pictures for the home page slideshow, listed in `SLIDES` in `data.js`.
 - `data.js`: academy name, slideshow, lesson plans, free training and sample players. Edit this to change content.
-- `app.js`: the pages and saving.
+- `app.js`: the pages.
+- `cloud.js`: Google sign-in and shared data.
+- `config.js`: which Google project to use.
+- `firestore.rules`: who may see and change what.
+- `test/run.py`: checks to run before every change.
 - `style.css`: the look.
 
-## Where data lives
+## Logins and data
 
-Everything is saved in the browser it was typed in. It is not sent to GitHub or shared between devices. Use Players > Download backup.
+Everyone signs in with Google. The head coach sees every player. A client sees only the players the coach connected to their Gmail.
 
-This repository is public, so never commit a backup file or real client details.
+Accounts and lesson history are stored in Google Firebase, separate from this code, so updating the site doesn't touch them. The coach's browser keeps a daily copy for 30 days (Players > Go back to an earlier day).
 
-## Not built yet
-
-Client logins. "Player view" is a preview anyone with the link can open, showing only what is saved in their own browser. Real logins need a database service with access rules so each family sees only its own records.
+This repository is public, so never commit a backup file or real client details. Read `CLAUDE.md` before changing anything.

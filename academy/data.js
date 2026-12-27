@@ -1,6 +1,7 @@
 /* Content you can edit by hand: academy name, lesson plans, free training, sample players.
    This repository is public. Never put real client details in this file. */
 const ACADEMY = 'Gabby P Tennis';
+const COACH = 'Gabby P';
 
 /* Home page slideshow. To use your own pictures, upload them to the photos folder and change the file names here.
    photo = the picture, phone = an optional taller one for phones, title and text = the words on top (leave title out for a plain photo). */

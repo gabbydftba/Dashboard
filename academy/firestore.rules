@@ -1,0 +1,51 @@
+rules_version = '2';
+// Who may see and change what. Paste into Firebase console > Firestore > Rules, with COACH_EMAIL replaced by
+// the head coach's Gmail. The real address is kept out of this public file on purpose.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function email() { return request.auth.token.email.lower(); }
+    // The head coach. Always works, whatever happens to the data.
+    function coach() { return signedIn() && email() == 'COACH_EMAIL'; }
+    function connected(player) { return signedIn() && email() in player.data.emails; }
+
+    // A client sees only the players their Gmail is connected to, and can change only the practice days.
+    match /players/{id} {
+      allow read: if coach() || connected(resource);
+      allow create, delete: if coach();
+      allow update: if coach() || (connected(resource)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['practice'])
+        && request.resource.data.practice is list
+        && request.resource.data.practice.size() <= resource.data.practice.size() + 1
+        && request.resource.data.practice.size() <= 5000);
+    }
+    match /requests/{id} {
+      allow read: if coach() || (signedIn() && resource.data.email == email());
+      allow create: if coach() || (signedIn()
+        && request.resource.data.keys().hasOnly(['pid', 'date', 'msg', 'email'])
+        && request.resource.data.email == email()
+        && request.resource.data.date is string && request.resource.data.date.size() == 10
+        && request.resource.data.msg is string && request.resource.data.msg.size() <= 500
+        && request.resource.data.pid is string
+        && connected(get(/databases/$(database)/documents/players/$(request.resource.data.pid))));
+      allow update, delete: if coach();
+    }
+    // Someone who signed in and is waiting to be connected. One each.
+    match /signups/{uid} {
+      allow get: if coach() || (signedIn() && request.auth.uid == uid);
+      allow list, delete: if coach();
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'player', 'date'])
+        && request.resource.data.email == email()
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && request.resource.data.player is string && request.resource.data.player.size() <= 80
+        && request.resource.data.date is string && request.resource.data.date.size() == 10;
+    }
+    match /meta/{id} { allow read, write: if coach(); }
+    match /backups/{id} { allow read, write: if coach(); }
+    // Anything not listed above is closed to everyone.
+  }
+}
