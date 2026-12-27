@@ -12,6 +12,7 @@ from PIL import Image, ImageCms, ImageOps
 import io
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 SRC, OUT, LIST = (os.path.join(ROOT, x) for x in ('designs', 'cutouts', 'designs.json'))
+THUMB = os.path.join(ROOT, 'thumbs')   # small copies so the pages load fast
 VERSION, SIDE = '1', 1400          # raise VERSION to redo every picture
 KINDS = ('.png', '.jpg', '.jpeg', '.webp', '.heic', '.heif', '.gif', '.avif', '.tif', '.tiff', '.bmp', '.pdf')
 Image.MAX_IMAGE_PIXELS = 300_000_000
@@ -125,6 +126,13 @@ def main(model):
         done.append({'id': tag, 'from': f, 'file': out, 'w': im.width, 'h': im.height, 'cut': off})
     # new uploads go on the end, so the collage doesn't reshuffle
     rank = {k: i for i, k in enumerate(old)}; done.sort(key=lambda x: rank.get(x['from'], 1e9))
+    os.makedirs(THUMB, exist_ok=True)
+    for x in done:
+        t = os.path.join(THUMB, x['file'])
+        if not os.path.exists(t):
+            im = Image.open(os.path.join(OUT, x['file'])); im.thumbnail((640, 640), Image.LANCZOS); im.save(t, quality=82, alpha_quality=90, method=6)
+    for f in os.listdir(THUMB):
+        if f.endswith('.webp') and f not in {x['file'] for x in done}: os.remove(os.path.join(THUMB, f))
     for f in os.listdir(OUT):
         if f.endswith('.webp') and f not in {x['file'] for x in done}: os.remove(os.path.join(OUT, f))
     json.dump({'designs': done, 'unread': bad}, open(LIST, 'w'), indent=1); print(len(done), 'designs,', len(bad), 'unreadable')

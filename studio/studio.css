@@ -125,9 +125,10 @@ body.gallery{overflow-x:hidden;overflow-y:auto;background:#fff;color:#111}
 .g-intro h1{font-family:var(--display);font-size:clamp(40px,9vw,110px);line-height:.9;letter-spacing:-.03em;margin:10px 0 14px}
 .note{color:#666;font-size:15px}
 .rows{display:flex;flex-direction:column;gap:clamp(48px,9vh,110px);padding-bottom:clamp(60px,12vh,140px);overflow:hidden}
-.row{height:clamp(170px,30vh,340px);position:relative}
+.row{height:clamp(110px,17vh,190px);position:relative;margin:clamp(10px,3vh,30px) 0}
 .row .layer{position:relative;inset:auto;height:100%;align-items:center}
-.row .item{height:100%;margin-right:clamp(70px,12vw,200px)}
+.row .item{height:100%;margin-right:clamp(50px,9vw,140px)}
+.row .item img{max-width:min(60vw,420px);object-fit:contain}
 .row .item img{filter:drop-shadow(0 18px 24px rgba(0,0,0,.12))}
 .row.reverse .layer{animation-direction:reverse}
 .row:hover .layer{animation-play-state:paused}

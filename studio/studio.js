@@ -23,7 +23,7 @@
       var name = d.from.replace(/\.[a-z0-9]+$/i, '').replace(/\b(big|small|keep)\b/gi, '').replace(/\s+/g, ' ').trim()
         .replace(/\b\w/g, function (c) { return c.toUpperCase(); });
       var kind = /patch|badge/i.test(name) ? 'Patch' : /wordmark|arc/i.test(name) ? 'Wordmark' : /mascot/i.test(name) ? 'Character' : 'Logo';
-      return { src: 'cutouts/' + d.file, alt: name + ', design by Gabby Poux', name: name, kind: kind, size: size, zoom: true };
+      return { src: 'thumbs/' + d.file, full: 'cutouts/' + d.file, alt: name + ', design by Gabby Poux', name: name, kind: kind, size: size, zoom: true };
     });
     // until there are enough designs, the 3D objects keep things full
     for (var i = 0; list.length < 9; i++) {
@@ -53,7 +53,7 @@
       b.type = 'button';
       b.setAttribute('aria-label', 'Open design');
       if (copy) b.tabIndex = -1;
-      b.addEventListener('click', function () { show(it.src, it.alt, it.name); });
+      b.addEventListener('click', function () { show(it.full || it.src, it.alt, it.name); });
     } else b.setAttribute('aria-hidden', 'true');
     return b;
   }
@@ -91,7 +91,7 @@
         c.innerHTML = '<span class="tile"><img loading="lazy" decoding="async" alt=""></span><span class="name"></span><span class="kind"></span>';
         c.querySelector('img').src = it.src; c.querySelector('img').alt = it.alt;
         c.querySelector('.name').textContent = it.name; c.querySelector('.kind').textContent = it.kind;
-        c.addEventListener('click', function () { show(it.src, it.alt, it.name); });
+        c.addEventListener('click', function () { show(it.full || it.src, it.alt, it.name); });
         grid.appendChild(c);
       });
     }
