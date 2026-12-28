@@ -50,7 +50,7 @@ with sync_playwright() as pw:
     shot(p,'2-signin')
     # coach's first sign-in moves what this phone already had
     p.evaluate("d=>localStorage.setItem('academy-v1',d)",json.dumps(OLD));p.goto(URL+'#overview');p.reload();p.wait_for_timeout(400);login(p,COACH)
-    d=db(p);ok('first sign-in moves players over',sorted(x['name'] for x in d['players'].values())==['Jon Park','Mia Vale'],d);ok('calendar start kept',d['meta']['app']=={'v':1,'since':'2026-01-05'},d['meta'])
+    d=db(p);ok('first sign-in moves players over',sorted(x['name'] for x in d['players'].values())==['Jon Park','Mia Vale'],d);ok('calendar start kept',d['meta']['app']=={'v':1,'since':'2026-01-05','busy':[]},d['meta'])
     ok('dashboard opens','Lessons given' in txt(p));shot(p,'3-coach');ok('coach footer','head coach' in txt(p))
     p.reload();p.wait_for_timeout(500);ok('stays signed in','Lessons given' in txt(p));d=db(p);ok('daily backup made',len(d.get('backups',{}))==1 and 'Mia Vale' in list(d['backups'].values())[0]['text'])
     p.goto(URL);p.wait_for_timeout(500);ok('plain link opens the dashboard',p.evaluate('location.hash')=='#overview',p.evaluate('location.hash'))
@@ -68,7 +68,7 @@ with sync_playwright() as pw:
     # private notes stay private until a recap is sent
     MET=lambda g:db(g)['meta'].get('p_aa1',{});PUB=lambda g:json.dumps(db(g)['players'])
     p.goto(URL+'#player-aa1');p.wait_for_timeout(300);p.evaluate('window.WRITES=[]');p.fill('#qm','Great serve today');p.click('.skills button');p.click('.five button:nth-child(4)');p.click('[data-a=qsave]');p.wait_for_timeout(400)
-    ok('a note only touches the private list',{(x['c'],x['id']) for x in p.evaluate('window.WRITES')}=={('meta','p_aa1')},p.evaluate('window.WRITES'));ok('note is saved privately',MET(p)['priv'][0]['text']=='Great serve today' and 'Great serve' not in PUB(p) and '"priv"' not in PUB(p))
+    ok('a note only touches the private list',{(x['c'],x['id']) for x in p.evaluate('window.WRITES') if x['id']!='open'}=={('meta','p_aa1')},p.evaluate('window.WRITES'));ok('note is saved privately',MET(p)['priv'][0]['text']=='Great serve today' and 'Great serve' not in PUB(p) and '"priv"' not in PUB(p))
     m.wait_for_timeout(300);ok('client does not see it','Great serve' not in txt(m) and len(db(p)['players']['aa1']['scores'])==1)
     GET="async([c,id])=>{const f=await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js');try{await f.getDoc(id?f.doc({},c,id):f.collection({},c));return'got'}catch(e){return e.code}}"
     ok('client is refused the private notes',m.evaluate(GET,['meta','p_aa1'])=='permission-denied' and m.evaluate(GET,['meta',''])=='permission-denied');ok('coach may read them',p.evaluate(GET,['meta','p_aa1'])=='got')
@@ -103,6 +103,38 @@ with sync_playwright() as pw:
     s=page(c,'#lessons=Lessons%20update%0ALesson%3A%201%2F5%2F2027%205pm-6pm%20Mia%20Vale%0ALesson%3A%201%2F6%2F2027%205pm-6pm%20Zoe%20Lin');ok('shortcut waits for sign-in','ready' in txt(s));login(s,COACH)
     d=db(p);ok('shortcut list goes in',any(x['name']=='Zoe Lin' for x in d['players'].values()) and d['players']['aa1']['slots']==[] and d['players']['aa1']['emails']==['mom@example.com'],d['players']);ok('no duplicate players',len(d['players'])==3)
     s.goto(URL+'#lessons=Lesson%3A%201%2F7%2F2027%205pm-6pm%20Zoe%20Lin');s.wait_for_timeout(400);ok('shortcut works while signed in',sum(len(x['extra']) for x in db(p)['players'].values())==3,db(p)['players'])
+    # open times and booking
+    bc=ctx(b);k=page(bc,'icon-192.png');A1=lambda n:(dt.date.today()+dt.timedelta(n)).isoformat()
+    bp=lambda name,**x:{'name':name,'age':10,'track':'beginner','contact':'','start':A1(-60),'total':5,'used':1,'slots':[],'extra':[],'skip':[],'log':[],'emails':[],**x};be=lambda n,t,m=60:{'date':A1(n),'time':t,'mins':m,'court':''}
+    k.evaluate("d=>localStorage.setItem('fakeDB',d)",json.dumps({'meta':{'app':{'v':1,'since':A1(-30),'busy':[{'date':A1(4),'time':'09:00','mins':360}]}},'players':{'a1':bp('Kit Oak',emails=['mom@example.com']),'a2':bp('Lee Fir',extra=[be(2,'17:00'),be(3,'10:00',90),be(5,'08:00')])}}))
+    k=page(bc,'#overview',COACH);k.wait_for_timeout(1300);O=lambda:db(k)['site']['open']['days']
+    ok('empty day opens at 11',O()[A1(1)]==['11:00'],O());ok('hour before and after a lesson',O()[A1(2)]==['16:00','18:00'] and O()[A1(3)]==['09:00','11:30'],O());ok('moves past other plans',O()[A1(4)]==['15:00'],O());ok('nothing before the day starts',O()[A1(5)]==['09:00'],O());ok('open times hold no names','Lee' not in json.dumps(db(k)['site']))
+    cl=page(bc,'#me',MOM);shot(cl,'60-client-book');cl.click('[data-a=book]');cl.wait_for_timeout(150);cl.click('.cal [data-d="%s"]'%A1(2));shot(cl,'61-pick');ok('client sees only open times',cl.eval_on_selector_all('.times button','e=>e.map(x=>x.innerText)')==['4 pm','6 pm']);ok('must pick a time first',cl.is_disabled('dialog .go'))
+    cl.click('.times button:nth-child(2)');cl.fill('[name=m]','Backhand please');cl.click('dialog .go');cl.wait_for_timeout(1400);ok('client sees it waiting','Waiting for' in txt(cl),txt(cl)[:300]);ok('a time someone is waiting on is held',O()[A1(2)]==['16:00'],O()[A1(2)])
+    ok('coach is asked','Kit Oak wants' in txt(k) and '6 pm' in txt(k) and 'Backhand please' in txt(k) and '[book' not in txt(k),txt(k)[:400]);shot(k,'62-asked');k.click('[data-a=bookit]');k.wait_for_timeout(1400);shot(k,'63-booked')
+    ok('booked on both sides',db(k)['players']['a1']['extra'][0]['time']=='18:00' and not db(k).get('requests') and 'Waiting' not in txt(cl) and '6 pm' in txt(cl));ok('times grow outward once taken',O()[A1(2)]==['16:00','19:00'],O()[A1(2)])
+    with k.expect_download() as dl:k.click('[data-a=ics]')
+    cal=open(dl.value.path()).read();ok('calendar file',('DTSTART:'+A1(2).replace('-','')+'T180000') in cal and 'SUMMARY:Kit Oak' in cal,cal);k.click('dialog .x')
+    cl.click('[data-a=reqtime]');shot(cl,'64-request');cl.fill('[name=date]',A1(2));cl.fill('[name=time]','17:00');cl.click('dialog .go');cl.wait_for_timeout(400);ok('a clash is pointed out','You have Lee Fir then' in txt(k),txt(k)[:300]);k.click('.ask2 [data-a=no]');k.wait_for_timeout(300);ok('say no',not db(k).get('requests') and len(db(k)['players']['a1']['extra'])==1)
+    k.click('#dock .plus');k.click('dialog [data-a=book]');k.wait_for_timeout(150);k.select_option('[name=p]','a2');k.click('.cal [data-d="%s"]'%A1(1));k.click('.times button');shot(k,'65-coach-book');k.click('dialog .go');k.wait_for_timeout(1400);ok('coach books from the same calendar',any(x['date']==A1(1) and x['time']=='11:00' for x in db(k)['players']['a2']['extra']) and O()[A1(1)]==['10:00','12:00'],O()[A1(1)]);k.click('dialog .x')
+    k.goto(URL+'#more');k.wait_for_timeout(200);k.click('[data-a=hours]');shot(k,'66-hours');k.fill('[name=first]','12:00');k.click('[name=d0]');k.click('dialog .go');k.wait_for_timeout(400);ok('hours can change',all(dt.date.fromisoformat(d).weekday()!=6 for d in O()) and ['12:00'] in O().values(),O())
+    k.goto(URL+'#lessons=Lessons%20update%0ALesson%3A%20'+'%2F'.join([A1(6)[5:7],A1(6)[8:],A1(6)[:4]])+'%2012pm-1pm%20Dentist%0ALesson%3A%20'+'%2F'.join([A1(7)[5:7],A1(7)[8:],A1(7)[:4]])+'%205pm-6pm%20Lee%20Fir');k.wait_for_timeout(1500);ok('other calendar events block time, without their title',db(k)['meta']['app']['busy']==[{'date':A1(6),'time':'12:00','mins':60}] and 'Dentist' not in json.dumps(db(k)['players']) and (O().get(A1(6))==['13:00'] or dt.date.fromisoformat(A1(6)).weekday()==6),(db(k)['meta'],O().get(A1(6))))
+    k.click('[data-a=close]') if k.is_visible('dialog') else 0;k.goto(URL+'#more');k.wait_for_timeout(200);k.click('[data-a=hours]');k.click('[name=on]');k.click('dialog .go');cl.wait_for_timeout(500);ok('booking can be turned off',cl.locator('[data-a=book]').count()==0 and cl.locator('[data-a=reqtime]').count()==1);bc.close()
+    # a full calendar sync replaces calendar lessons and keeps the ones added by hand
+    kc=ctx(b);k=page(kc,'#overview',COACH);D=lambda n:(dt.date.today()+dt.timedelta(n));U=lambda n:'%d%%2F%d%%2F%d'%(D(n).month,D(n).day,D(n).year)
+    go=lambda l:(k.goto(URL+'#lessons='+l),k.wait_for_timeout(500))
+    L=lambda n,h,w:'Lesson%3A%20'+U(n)+'%20'+h+'%20'+w
+    go('Lessons%20update%0A'+L(2,'5pm-6pm','Kit%20Oak')+'%0A'+L(3,'5pm-6pm','Lee%20Fir'));go(L(4,'9am-10am','Kit%20Oak'))
+    go('Lessons%20update%0A'+L(2,'6pm-7pm','Kit%20Oak'))
+    X2={x['name']:sorted((e['date'],e['time']) for e in x['extra']) for x in db(k)['players'].values()}
+    ok('sync moves, cancels and keeps hand-added',X2=={'Kit Oak':[(D(2).isoformat(),'18:00'),(D(4).isoformat(),'09:00')],'Lee Fir':[]},X2)
+    go('Lessons%20update%0A'+L(4,'9am-10am','Kit%20Oak'));go('Lessons%20update%0A'+L(5,'9am-10am','Kit%20Oak'))
+    X2={x['name']:[(e['date'],e['time']) for e in x['extra']] for x in db(k)['players'].values()};ok('calendar takes over a matching lesson',X2['Kit Oak']==[(D(5).isoformat(),'09:00')],X2)
+    kid=[i for i,x in db(k)['players'].items() if x['name']=='Kit Oak'][0]
+    # the client's open page follows the coach
+    k.evaluate("i=>{const d=JSON.parse(localStorage.fakeDB);d.players[i].emails=['mom@example.com'];localStorage.fakeDB=JSON.stringify(d)}",kid);k.reload();k.wait_for_timeout(500)
+    m9=page(kc,'#me',MOM);ok('client sees the lesson','9 am' in txt(m9),txt(m9)[:200])
+    go('Lessons%20update%0A'+L(6,'3pm-4pm','Kit%20Oak'));m9.wait_for_timeout(500);ok('client page updates by itself','3 pm' in txt(m9) and '9 am' not in txt(m9),txt(m9)[:200]);kc.close()
     # connect a second child, remove one, go back a day
     p.goto(URL+'#players');p.wait_for_timeout(200);shot(p,'9-players')
     p.goto(URL+'#player-bb2');p.wait_for_timeout(200);p.click('.doing [data-a=edit]');p.fill('[name=emails]','MOM@example.com, dad@example.com');shot(p,'10-edit');p.click('dialog .go:not([type=button])');p.wait_for_timeout(300)

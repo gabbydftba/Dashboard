@@ -47,6 +47,16 @@ Real people sign in here with their Gmail. Their accounts and lesson history liv
 - `import.js` turns .xlsx, .csv, pasted rows or .ics into a list, on the device. `#add` shows the list first, and nothing is saved until the coach taps Add.
 - People already here only get what they were missing. Never let an upload replace something typed by hand.
 
+## Calendar sync
+- The coach's iPhone Shortcut opens `#lessons=Lessons update...`, which replaces every upcoming lesson that came from the calendar. Lessons with `own:true` were added by hand and must survive it.
+- Titles are cut down to the name with `Bring.who`, and events that aren't a person (`Bring.other`) are skipped. A first name that fits two players is reported, never guessed.
+- `skip` holds a date or a date with a time (`2027-01-05T17:00`), and a `log` entry may have a `time`, so two lessons on one day stay separate.
+
+## Booking (the coach's rules, keep them)
+- An empty day offers one time, 11 am. Otherwise only the hour before and the hour after each booked lesson are open. More open up only once those are taken. Request a time takes anything else.
+- `freeTimes()` works it out in the coach's browser and `publish()` keeps the result in `site/open`. Never put a name or a reason in there: clients can read it.
+- A booking is a request until she taps Book it. The rules only let a client write `pid, date, msg, email, pay`, so the time is at the start of `msg`.
+
 ## If something breaks
 - Site: `git revert` the bad commit and push. Data isn't affected.
 - Data: Players > Go back to an earlier day. It never deletes anyone and keeps logins connected.

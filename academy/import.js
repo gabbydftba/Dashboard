@@ -100,7 +100,7 @@ const Bring=(()=>{
 
   /* ---------- calendars ---------- */
   const TAUGHT=/\b(?:lessons?|private|semi|clinic|coaching|hitting)\b/i;
-  const NOT=/\b(?:dentist|doctor|dr|appt|appointment|meeting|meet|call|flight|hotel|trip|vacation|birthday|bday|party|dinner|lunch|brunch|breakfast|coffee|gym|workout|school|work|shift|pay ?days?|rent|bills?|due|babysit\w*|church|hair|nails|vet|movie|concert|wedding|interview|zoom|courts?|book|reminder|pick ?up|drop ?off|oil|car|tournament|match|holiday|day off|busy|blocked)\b/i;
+  const NOT=/\b(?:drinks|errands?|store|grocer\w*|airport|nap|travel|photo ?shoot|shoot|mechanic|therap\w+|massage|tax(?:es)?|loan|deposit|invoice|payment|dentist|doctor|dr|appt|appointment|meeting|meet|call|flight|hotel|trip|vacation|birthday|bday|party|dinner|lunch|brunch|breakfast|coffee|gym|workout|school|work|shift|pay ?days?|rent|bills?|due|babysit\w*|church|hair|nails|vet|movie|concert|wedding|interview|zoom|courts?|book|reminder|pick ?up|drop ?off|oil|car|tournament|match|holiday|day off|busy|blocked)\b/i;
   const EXTRA=/\b(?:semi[- ]?private|private|semi|group|tennis|lessons?|clinic|class|session|training|practice|coaching|coach|hitting|hit|with|for|client|make-?up|paid|confirmed|hrs?|hours?|mins?|minutes?|pack(?:age)?)\b|\bw\//gi;
   const who=s=>s.replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/#?\d+\s*(?:\/|of)\s*\d+|[#$]?\d+(?::\d+)?\s*(?:am|pm)?/gi,' ').replace(EXTRA,' ').replace(/&/g,' and ').replace(/[^\p{L}\p{N}'’,. -]/gu,' ').replace(/\s+/g,' ').replace(/^[\s,.-]+|[\s,.-]+$/g,'').replace(/^(?:and)\b\s*|\s*\b(?:and)$/gi,'').trim();
   const un=s=>s.replace(/\\n/gi,' ').replace(/\\(.)/g,'$1').trim();
@@ -147,5 +147,5 @@ const Bring=(()=>{
     if(b[0]===0xd0&&b[1]===0xcf||/\.(?:pdf|png|jpe?g|heic|docx?|icbu)$/i.test(f.name))throw Error('kind');
     return text(new TextDecoder().decode(buf));
   }
-  return{file,text};
+  return{file,text,who,taught:s=>TAUGHT.test(s),other:s=>NOT.test(s)};
 })();

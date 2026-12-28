@@ -11,7 +11,7 @@
     if(b){const x=Object.assign(document.createElement('button'),{textContent:b,className:'dark',onclick:fn});box.append(x)}};
   function enter(){
     if(open)return;open=true;box.remove();document.documentElement.classList.remove('locked');
-    const s=document.createElement('script');s.src='script.js?v=8';document.body.append(s);
+    const s=document.createElement('script');s.src='script.js?v=9';document.body.append(s);
     document.getElementById('lockit').onclick=async()=>{put(OK,null);put(ACAD,null);if(stop)stop();try{if(auth)await au.signOut(auth)}catch(e){}location.reload()};
   }
   function signIn(){
@@ -22,7 +22,7 @@
   function lessons(){
     if(stop)return;const arr=v=>Array.isArray(v)?v:[],n=new Date(),d=new Date(n.getFullYear(),n.getMonth(),n.getDate()-2),from=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
     stop=fs.onSnapshot(fs.collection(db,'players'),s=>{
-      put(ACAD,JSON.stringify(s.docs.map(x=>x.data()).map(p=>({name:String(p.name||'').slice(0,80),start:p.start||'',slots:arr(p.slots),extra:arr(p.extra).filter(x=>x&&x.date>=from),skip:arr(p.skip).filter(x=>x>=from),log:arr(p.log).map(x=>x&&x.date).filter(x=>x>=from)}))));
+      put(ACAD,JSON.stringify(s.docs.map(x=>x.data()).map(p=>({name:String(p.name||'').slice(0,80),start:p.start||'',slots:arr(p.slots),extra:arr(p.extra).filter(x=>x&&x.date>=from),skip:arr(p.skip).filter(x=>x>=from),log:arr(p.log).filter(x=>x&&x.date).map(x=>x.date+(x.time?'T'+x.time:'')).filter(x=>x>=from)}))));
       dispatchEvent(new Event('academy'));
     },e=>{stop=null;console.warn(e)});
   }

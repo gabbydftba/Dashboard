@@ -80,10 +80,10 @@ let players=[],linked=false;
 function readPlayers(){try{const a=JSON.parse(localStorage.getItem(ACAD));if(Array.isArray(a)){players=a;linked=true}}catch(e){}}
 /* same rules as on() in academy/app.js */
 function academyOn(day){
-  const w=noon(day).getDay(),out=[],put=(p,x)=>{if(!isT(x.time))return;const e=mins(x.time)+(+x.mins||60);
-    out.push({name:p.name,place:x.court||'',date:day,start:x.time,end:e<1440?String(Math.floor(e/60)).padStart(2,'0')+':'+String(e%60).padStart(2,'0'):'',done:p.log.includes(day),academy:true})};
+  const w=noon(day).getDay(),out=[],put=(p,x)=>{if(!isT(x.time)||out.some(o=>o.p===p&&o.start===x.time))return;const e=mins(x.time)+(+x.mins||60);
+    out.push({p,name:p.name,place:x.court||'',date:day,start:x.time,end:e<1440?String(Math.floor(e/60)).padStart(2,'0')+':'+String(e%60).padStart(2,'0'):'',done:p.log.some(l=>l===day||l===day+'T'+x.time),academy:true})};
   for(const p of players){
-    if(day>=(p.start||'')&&!p.skip.includes(day))for(const x of p.slots)if(+x.day===w&&day>=(x.from||''))put(p,x);
+    if(day>=(p.start||''))for(const x of p.slots)if(+x.day===w&&day>=(x.from||'')&&!p.skip.includes(day)&&!p.skip.includes(day+'T'+x.time))put(p,x);
     for(const x of p.extra)if(x.date===day)put(p,x);
   }
   return out;

@@ -22,7 +22,8 @@ const okId=v=>typeof v==='string'&&/^[A-Za-z0-9]{1,40}$/.test(v), mails=v=>[...n
 const isD=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v), isT=v=>typeof v==='string'&&/^\d\d:\d\d$/.test(v);
 const skill=x=>({s:num(x.s,-1,4,-1),from:num(x.from,0,5,0),to:num(x.to,0,5,0)}),lines=v=>arr(v).map(x=>str(x)).filter(Boolean);
 const kindOf=x=>KINDS[x.kind]?{kind:x.kind}:{};
-const spot=x=>({time:x.time,mins:num(x.mins,15,240,60),court:str(x.court),...kindOf(x)});
+const isSkip=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d(T\d\d:\d\d)?$/.test(v);
+const spot=x=>({time:x.time,mins:num(x.mins,15,240,60),court:str(x.court),...kindOf(x),...(x.own?{own:true}:{})});
 /* "Evie and Laura" is two people, "Ana, Ben and Cy" is three */
 const guessKind=n=>{const c=n.split(/\s*(?:,|&|\band\b)\s*/i).filter(Boolean).length;return c>2?'group':c===2?'semi':'private'};
 /* ratings: UTR 1 to 16.5, ALTA level AA to C with a flight number, USTA NTRP 1.5 to 7.0 with C (computer) or S (self) */
@@ -35,16 +36,17 @@ function clean(o){
     total:num(p.total,0,500,0),used:num(p.used,0,500,0),
     slots:arr(p.slots).filter(x=>x&&isT(x.time)).map(x=>({day:num(x.day,0,6,1),from:isD(x.from)?x.from:'',...spot(x)})),
     extra:arr(p.extra).filter(x=>x&&isD(x.date)&&isT(x.time)).map(x=>({date:x.date,...spot(x)})),
-    skip:arr(p.skip).filter(isD),practice:arr(p.practice).filter(isD),work:arr(p.work).map(x=>str(x)).filter(Boolean),
+    skip:arr(p.skip).filter(isSkip),practice:arr(p.practice).filter(isD),work:arr(p.work).map(x=>str(x)).filter(Boolean),
     scores:(arr(p.scores).filter(x=>x&&isD(x.date)&&arr(x.v).length===5).map(x=>({date:x.date,v:x.v.map(n=>num(n,1,5,1))}))),
     goals:arr(p.goals).filter(x=>x&&str(x.t)).map(x=>({t:str(x.t),done:isD(x.done)?x.done:''})),
-    log:arr(p.log).filter(x=>x&&isD(x.date)).map(x=>({date:x.date,focus:num(x.focus,-1,4,0),note:str(x.note),...kindOf(x)})).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0),
+    log:arr(p.log).filter(x=>x&&isD(x.date)).map(x=>({date:x.date,focus:num(x.focus,-1,4,0),note:str(x.note),...(isT(x.time)?{time:x.time}:{}),...kindOf(x)})).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0),
     /* priv and sum never go in the player's own record, because a client can open that. See cloud.js */
     priv:arr(p.priv).filter(x=>x&&isD(x.date)&&(str(x.text)||x.to)).map(x=>({id:okId(x.id)?x.id:uid(),date:x.date,text:str(x.text),...skill(x),les:!!x.les,on:!!x.on,r:okId(x.r)?x.r:''})),sum:str(p.sum),
     recaps:arr(p.recaps).filter(x=>x&&isD(x.date)).map(x=>({id:okId(x.id)?x.id:uid(),date:x.date,text:str(x.text),notes:arr(x.notes).filter(y=>y&&isD(y.date)).map(y=>({date:y.date,text:str(y.text),...skill(y)})),goals:lines(x.goals),next:lines(x.next),work:lines(x.work)})),
     told:num(p.told,0,9999,isD(p.sent)?arr(p.log).filter(x=>x&&isD(x.date)&&x.date<=p.sent).length:0),
     sent:isD(p.sent)?p.sent:'',rate:rate(p.rate),
     updates:arr(p.updates).filter(x=>x&&isD(x.date)&&(str(x.msg)||x.to)).map(x=>({id:okId(x.id)?x.id:uid(),date:x.date,msg:str(x.msg),s:num(x.s,-1,4,-1),from:num(x.from,0,5,0),to:num(x.to,0,5,0)}))})),
+  busy:arr(o.busy).filter(x=>x&&isD(x.date)&&isT(x.time)).map(x=>({date:x.date,time:x.time,mins:num(x.mins,5,1439,60)})),
   requests:arr(o.requests).filter(r=>r&&isD(r.date)).map(r=>({id:okId(r.id)?r.id:uid(),pid:str(r.pid),date:r.date,msg:str(r.msg),email:str(r.email)}))};
 }
 function samples(){
@@ -68,10 +70,10 @@ let who='local',joins=[],wait=null,base=new Map(),old=null,pend='';
 if(Cloud.on){who='load';old=S&&!S.sample&&S.players.length&&!mem('academy-moved')?S:null;S={sample:false,since:'',players:[],requests:[]}}
 S=S||samples();
 let undo=null;
-const mark=()=>{undo=JSON.stringify(S)};
+const mark=()=>{undo={b:JSON.stringify(S),a:''}};
 function save(msg,noUndo,drop){
-  if(Cloud.on){if(who!=='coach')return;S=clean(S);Cloud.push(S,id=>base.get(id),drop)}
-  else try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){canSave=false}
+  if(Cloud.on){if(who!=='coach')return;S=clean(S);if(undo&&!undo.a)undo.a=JSON.stringify(S);Cloud.push(S,id=>base.get(id),drop)}
+  else{if(undo&&!undo.a)undo.a=JSON.stringify(S);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){canSave=false}}
   render();if(!canSave)toast("This browser isn't saving. Turn off private browsing.");else if(msg)toast(msg,!noUndo);
 }
 let tt;
@@ -81,18 +83,21 @@ function toast(m,u){const b=$('#toast');b.innerHTML='<span>'+esc(m)+'</span>'+(u
 const P=id=>S.players.find(p=>p.id===id);
 const first=p=>p.name.split(' ')[0], left=p=>Math.max(0,p.total-p.used), now=p=>p.scores.length?p.scores[p.scores.length-1].v:[1,1,1,1,1];
 const contact=p=>p.contact||'';
+/* skip holds a date (every weekly lesson that day) or a date and time (just that one) */
+const off=(p,d,t)=>p.skip.includes(d)||p.skip.includes(d+'T'+t),has=(l,p,t)=>l.some(x=>x.p===p&&x.time===t);
 function on(date,only){
   const w=at(date).getDay(),out=[];
   for(const p of only?[only]:S.players){
-    if(date>=p.start&&!p.skip.includes(date))for(const s of p.slots)if(s.day===w&&date>=s.from)out.push({p,date,...s});
-    for(const s of p.extra)if(s.date===date)out.push({p,...s});
+    if(date>=p.start)for(const s of p.slots)if(s.day===w&&date>=s.from&&!off(p,date,s.time)&&!has(out,p,s.time))out.push({p,date,...s});
+    for(const s of p.extra)if(s.date===date&&!has(out,p,s.time))out.push({p,...s});
   }
   return out.sort((a,b)=>a.time<b.time?-1:1);
 }
 const next=(p,n=4)=>{const o=[];for(let i=0;i<60&&o.length<n;i++)o.push(...on(add(today(),i),p).filter(x=>!logged(x)));return o.slice(0,n)};
-const logged=x=>x.p.log.some(l=>l.date===x.date);
+/* a log entry with a time belongs to that lesson, unless the lesson has since moved. One without a time covers the day */
+const logged=x=>x.p.log.some(l=>l.date===x.date&&(!l.time||l.time===x.time||!on(x.date,x.p).some(y=>y.time===l.time)));
 /* date of the last upcoming lesson the package still covers, or '' if it outlasts the next year */
-const covers=p=>{let n=left(p),d='';if(!n)return'';for(let i=0;i<370;i++)for(const x of on(add(today(),i),p))if(!logged(x)){d=x.date;if(!--n)return d}return''};
+const covers=p=>{let n=left(p),d='';if(!n)return'';for(let i=0;i<370;i++)for(const x of on(add(today(),i),p))if(!logged(x)){d=x.date;if(--n<=0)return d}return''};
 const dur=m=>m===60?'1 hour':m%60?m+' min':m/60+' hours';
 const kind=x=>x.kind||(x.p||x).kind, kindName=x=>KINDS[kind(x)].name;
 /* prices and where to send money. Prices start from data.js; the coach edits both in the app */
@@ -103,12 +108,49 @@ const canPay=()=>!!(till.venmo||till.zelle);
 const packLine=p=>p.total?left(p)+' of '+p.total+' left':'No package';
 /* has a lesson coming up, or had one in the last 45 days */
 /* taught since the first sync but not logged, so the package hasn't counted it yet */
-function unlogged(){const o=[];if(!S.since)return o;for(let d=add(today(),-1),n=0;d>=S.since&&n<90;d=add(d,-1),n++)o.push(...on(d).filter(x=>!logged(x)&&!x.p.skip.includes(d)));return o}
+function unlogged(){const o=[];if(!S.since)return o;for(let d=add(today(),-1),n=0;d>=S.since&&n<90;d=add(d,-1),n++)o.push(...on(d).filter(x=>!logged(x)&&!off(x.p,d,x.time)));return o}
 const active=p=>next(p,1).length>0||p.log.some(l=>gap(l.date,today())<=45);
 /* a recap is ready after this many lessons since the last one */
 const EVERY=4,since=p=>Math.max(0,p.log.length-p.told),fresh=p=>p.priv.filter(x=>!x.r),due=p=>active(p)&&since(p)>=EVERY;
 const sinceLine=p=>plural(since(p),'lesson')+(p.sent?' since the last recap':', no recap yet')+(fresh(p).length?', '+plural(fresh(p).length,'note')+' saved':'');
 const streak=p=>{const d=new Set([...p.practice,...p.log.map(l=>l.date)]);let n=0,c=today();if(!d.has(c))c=add(c,-1);while(d.has(c)){n++;c=add(c,-1)}return n};
+
+/* ---------- open times and booking ----------
+   Clients can't see the schedule, so the coach's browser works out the open times and keeps only those in site/open:
+   {on, from, to, first, off:[weekdays], days:{date:[times]}}. No names, and no reasons.
+   A day with no lessons offers one time, the first lesson. After that only the hour before and the hour after each lesson are open,
+   so days fill up from the middle. Times clients are waiting on, and other events the Shortcut sent, count as taken.
+   A booking travels as an ordinary request whose message starts with [book 17:00 60] or [time 17:00 60]. */
+const HOURS={on:true,from:'08:00',to:'21:00',first:'11:00',off:[],days:{}},AHEAD=28,NOTICE=120;
+let hours=HOURS,heard=false,pubT;
+const min=t=>{const[h,m]=t.split(':');return h*60+ +m},hhmm=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+const wish=r=>{const m=r.msg.match(/^\[(book|time) (\d\d:\d\d) (\d{2,3})\]\s*([\s\S]*)$/);return m&&isT(m[2])?{how:m[1],time:m[2],mins:+m[3],msg:m[4]}:null};
+const clash=(d,t,n,skip)=>{const a=min(t),hit=x=>min(x.time)<a+n&&min(x.time)+x.mins>a;return on(d).find(hit)||S.busy.find(x=>x.date===d&&hit(x))||S.requests.filter(q=>q.id!==skip&&q.date===d).map(wish).find(w=>w?.how==='book'&&hit(w))};
+function freeTimes(d){
+  if(hours.off.includes(at(d).getDay()))return[];
+  const L=on(d),lo=min(hours.from),hi=min(hours.to),fits=n=>n>=lo&&n+60<=hi&&!clash(d,hhmm(n),60);
+  if(L.length)return[...new Set(L.flatMap(x=>[min(x.time)-60,min(x.time)+x.mins]))].filter(fits).sort((a,b)=>a-b).map(hhmm);
+  let n=Math.max(lo,min(hours.first));const B=S.busy.filter(x=>x.date===d).sort((a,b)=>a.time<b.time?-1:1);
+  for(const x of B)if(min(x.time)<n+60&&min(x.time)+x.mins>n)n=min(x.time)+x.mins;
+  return fits(n)?[hhmm(n)]:[];
+}
+function openDays(){const o={};if(hours.on)for(let i=0;i<AHEAD;i++){const d=add(today(),i),f=freeTimes(d);if(f.length)o[d]=f}return o}
+/* what can still be picked: nothing in the next two hours */
+const soon=(d,t)=>{const n=new Date();return d===today()&&min(t)<n.getHours()*60+n.getMinutes()+NOTICE};
+const canBook=()=>{const o=who==='client'?hours.days:openDays(),m={};for(const d in o)if(d>=today()){const l=o[d].filter(t=>!soon(d,t));if(l.length)m[d]=l}return m};
+function publish(){clearTimeout(pubT);pubT=setTimeout(()=>{if(who!=='coach'||!heard)return;const o={...hours,days:openDays()};if(Cloud.canon(o)!==Cloud.canon(hours)||heard==='new'){hours=o;heard=true;Cloud.saveOpen(o)}},900)}
+let bk={};
+function picker(){
+  const o=canBook(),t=today(),s=add(t,-at(t).getDay()),l=o[bk.d]||[];if(!l.includes(bk.t))bk.t='';
+  return`<div class="cal" role="group" aria-label="Days with open times">${DAYS.map(d=>`<i>${d[0]}</i>`).join('')}${Array.from({length:35},(_,i)=>add(s,i)).filter(d=>gap(s,d)<Math.ceil((gap(s,t)+AHEAD)/7)*7).map(d=>`<button type="button" data-a="bkday" data-d="${d}" ${o[d]?'':'disabled'} aria-pressed="${d===bk.d}" aria-label="${nice(d,{weekday:'long',month:'long',day:'numeric'})}${o[d]?'':', nothing open'}">${d.slice(8)==='01'||d===s?`<small>${nice(d,{month:'short'})}</small>`:''}${+d.slice(8)}</button>`).join('')}</div>`
+  +(l.length?`<div><p class="dim" style="margin-bottom:8px">${nice(bk.d,{weekday:'long',month:'long',day:'numeric'})}</p><div class="times" role="group" aria-label="Open times">${l.map(x=>`<button type="button" data-a="bktime" data-t="${x}" aria-pressed="${x===bk.t}">${clock(x)}</button>`).join('')}</div></div>`:`<p class="dim">${Object.keys(o).length?'Tap a day to see its times.':'No open times right now. You can still request one.'}</p>`);
+}
+const drawBook=()=>{const b=$('#book');if(!b)return;b.innerHTML=picker();const g=$('#dlg .go');g.disabled=!bk.t;g.textContent=bk.t?(who==='client'?'Ask for ':'Book ')+nice(bk.d,{weekday:'short'})+' at '+clock(bk.t):'Pick a time'};
+function sendWish(p,how,d,t,n,note){
+  if(S.requests.some(r=>r.pid===p.id&&r.date===d&&wish(r)?.time===t))return toast('You already asked for that time.');
+  const x={id:uid()+uid(),pid:p.id,date:d,msg:`[${how} ${t} ${n}] ${note.trim()}`.trim()};
+  if(who==='client'){Cloud.ask(x);return toast('Sent. '+boss+' will confirm it.')}mark();S.requests.push(x);save('Request added');
+}
 
 /* ---------- pieces ---------- */
 const av=p=>`<span class="av" style="--c:${TC[p.track]}" aria-hidden="true">${esc(p.name.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase())}</span>`;
@@ -122,8 +164,8 @@ const pips=p=>p.total&&p.total<=24?`<div class="pips ${left(p)<=2?'low':''}">${A
 /* every package on Home, most recently seen first. Numbered steps: ticked = taught, outlined = the next lesson */
 const seen=p=>p.log.reduce((d,l)=>l.date>d?l.date:d,'');
 const ago=d=>{const n=gap(d,today());return n<=0?'today':n===1?'yesterday':n<14?n+' days ago':n<60?Math.round(n/7)+' weeks ago':Math.round(n/30)+' months ago'};
-const stage=p=>{const l=left(p);return!l?'Finished, all '+p.total+' used':!p.used?'Not started, '+p.total+' to go':(l===1?'Last lesson is next':'On lesson '+(p.used+1)+' of '+p.total)};
-const steps=p=>p.total<=10?`<div class="steps" aria-hidden="true">${Array.from({length:p.total},(_,i)=>`<i class="${i<p.used?'done':i===p.used?'now':''}">${i<p.used?'\u2713':i+1}</i>`).join('')}</div>`:`<div class="meter" aria-hidden="true"><i style="width:${Math.min(100,p.used/p.total*100)}%"></i></div>`;
+const stage=p=>{const l=left(p);return!l?'Finished, all '+p.total+' used':!p.used?'Not started, '+p.total+' to go':(l<=1?'Last lesson is next':'On lesson '+(Math.floor(p.used)+1)+' of '+p.total)};
+const steps=p=>p.total<=10?`<div class="steps" aria-hidden="true">${Array.from({length:p.total},(_,i)=>`<i class="${i+1<=p.used?'done':i===Math.floor(p.used)?'now':''}">${i+1<=p.used?'\u2713':i+1}</i>`).join('')}</div>`:`<div class="meter" aria-hidden="true"><i style="width:${Math.min(100,p.used/p.total*100)}%"></i></div>`;
 function packages(){
   const a=S.players.filter(p=>p.total).sort((x,y)=>seen(y).localeCompare(seen(x))||x.name.localeCompare(y.name)),quiet=p=>!seen(p)||gap(seen(p),today())>30;
   const row=p=>`<div class="row pack"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><span class="stage ${left(p)<=1?'low':''}">${stage(p)}</span>${steps(p)}<small>${seen(p)?'Last seen '+nice(seen(p))+', '+ago(seen(p)):'No lessons yet'}</small></div>${left(p)<=1?`<button data-a="pack" data-id="${p.id}">Renew</button>`:''}</div>`;
@@ -184,12 +226,12 @@ function overview(){
   const t=today(),td=on(t),left7=add(t,6),nop=S.players.filter(p=>!p.total&&next(p,1).length),du=S.players.filter(due),un=unlogged();
   let wk=0,nx=null;for(let i=0;i<7;i++)wk+=on(add(t,i)).length;for(let i=1;i<60&&!nx;i++)nx=on(add(t,i))[0]||null;
   const fold=(title,rows)=>rows.length?box(title+`<span class="n">${rows.length}</span>`,rows.slice(0,3).join('')+(rows.length>3?`<details class="more rows"><summary>Show all ${rows.length}</summary>${rows.slice(3).join('')}</details>`:'')):'';
-  const todo=[...S.requests.map(r=>{const p=P(r.pid);return !p?'':`<div class="ask2"><div><b>${esc(p.name)}</b> can't make ${dayOf(r.date)}<p class="dim">${esc(r.msg)}</p></div><div class="pair"><button data-a="no" data-id="${r.id}">Keep it</button><button class="go" data-a="ok" data-id="${r.id}">Cancel that lesson</button></div></div>`}),
-    ...un.map(x=>`<div class="ask2"><div>Did <a href="#player-${x.p.id}"><b>${esc(x.p.name)}</b></a> have a lesson?<p class="dim">${dayOf(x.date)}, ${clock(x.time)}</p></div><div class="pair"><button data-a="miss" data-id="${x.p.id}" data-d="${x.date}">No</button><button class="go" data-a="log" data-id="${x.p.id}" data-d="${x.date}">Yes, log it</button></div></div>`)].filter(Boolean);
+  const todo=[...S.requests.map(r=>{const p=P(r.pid),w=wish(r);if(p&&w){const c=clash(r.date,w.time,w.mins,r.id);return`<div class="ask2"><div><b>${esc(p.name)}</b> wants ${dayOf(r.date)}, ${clock(w.time)}${w.mins===60?'':' for '+dur(w.mins)}${c?`<p style="color:var(--bad)">${c.p?'You have '+esc(c.p.name)+' then':c.how?'Someone else asked for this time too':'You are busy then'}</p>`:''}${w.msg?`<p class="dim">${esc(w.msg)}</p>`:''}</div><div class="pair"><button data-a="no" data-id="${r.id}">Say no</button><button class="go" data-a="bookit" data-id="${r.id}">Book it</button></div></div>`}return !p?'':`<div class="ask2"><div><b>${esc(p.name)}</b> can't make ${dayOf(r.date)}<p class="dim">${esc(r.msg)}</p></div><div class="pair"><button data-a="no" data-id="${r.id}">Keep it</button><button class="go" data-a="ok" data-id="${r.id}">Cancel that lesson</button></div></div>`}),
+    ...un.map(x=>`<div class="ask2"><div>Did <a href="#player-${x.p.id}"><b>${esc(x.p.name)}</b></a> have a lesson?<p class="dim">${dayOf(x.date)}, ${clock(x.time)}</p></div><div class="pair"><button data-a="miss" data-id="${x.p.id}" data-d="${x.date}" data-t="${x.time}">No</button><button class="go" data-a="log" data-id="${x.p.id}" data-d="${x.date}" data-t="${x.time}">Yes, log it</button></div></div>`)].filter(Boolean);
   return`<div class="wrap">${sample()}<div class="head"><h1>${nice(t,{weekday:'long',month:'long',day:'numeric'})}</h1></div>
   ${coachBox()}${joinBox()}${!S.players.length&&!S.sample?box('Start here',go('Add your clients','From a spreadsheet, a calendar file or a list','#add')+(Cloud.on?go('Set your prices','And how clients pay you','#pricing'):'')+act('Add one player','Name, level and package','data-a="edit"'))+'<div style="height:16px"></div>':''}
   <div class="cols"><div class="stackd">
-  <section class="box today"><header><h2>Today</h2></header>${td.map(x=>`<div class="row"><span class="time">${clock(x.time)}</span><div class="main"><a href="#player-${x.p.id}"><b>${esc(x.p.name)}</b></a><small>${kindName(x)} · ${dur(x.mins)}${x.court?' · '+esc(x.court):''}</small></div>${logged(x)?tag('Done','#3fb950'):`<button class="go" data-a="log" data-id="${x.p.id}" data-d="${x.date}">Log lesson</button>`}</div>`).join('')||'<p class="empty">No lessons today.</p>'}
+  <section class="box today"><header><h2>Today</h2></header>${td.map(x=>`<div class="row"><span class="time">${clock(x.time)}</span><div class="main"><a href="#player-${x.p.id}"><b>${esc(x.p.name)}</b></a><small>${kindName(x)} · ${dur(x.mins)}${x.court?' · '+esc(x.court):''}</small></div>${logged(x)?tag('Done','#3fb950'):`<button class="go" data-a="log" data-id="${x.p.id}" data-d="${x.date}" data-t="${x.time}">Log lesson</button>`}</div>`).join('')||'<p class="empty">No lessons today.</p>'}
   ${nx?`<a class="row next" href="#player-${nx.p.id}"><small>Next up</small><div class="main"><b>${esc(nx.p.name)}</b> <span class="dim">${dayOf(nx.date)}, ${clock(nx.time)}</span></div></a>`:''}</section>
   ${todo.length?box('Needs an answer<span class="n">'+todo.length+'</span>',todo.slice(0,4).join('')+(todo.length>4?`<details class="more rows"><summary>Show all ${todo.length}</summary>${todo.slice(4).join('')}</details>`:'')):''}
   <nav class="tiles" aria-label="At a glance"><a href="#schedule"><b>${wk}</b><small>Next 7 days</small></a><a href="#players"><b>${S.players.length}</b><small>Players</small></a><a href="#past"><b>${S.players.reduce((n,p)=>n+p.log.length,0)}</b><small>Lessons given</small></a></nav>
@@ -206,7 +248,7 @@ const ico=k=>`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke
 const go=(t,d,h)=>`<a class="row big" href="${h}"><div class="main"><b>${t}</b><small>${d}</small></div></a>`, act=(t,d,a)=>`<button class="row big" ${a}><div class="main"><b>${t}</b><small>${d}</small></div></button>`;
 const back=(t,h)=>['client','new','asked','out'].includes(who)?'':`<a class="back" href="#${h}">${t}</a>`;
 const more=()=>`<div class="wrap"><div class="head"><h1>More</h1></div><div class="cols"><div class="stackd">
-  ${box('Lessons and money',go('All lessons','Every lesson you have given','#past')+go('Prices and links','What you charge, your Venmo and Zelle','#pricing'))}
+  ${box('Lessons and money',act('Open times','When clients can book you','data-a="hours"')+go('All lessons','Every lesson you have given','#past')+go('Prices and links','What you charge, your Venmo and Zelle','#pricing'))}
   ${box('Coaching',go('Lesson plans','Orange ball to advanced','#plans')+go('Drills','USTA drills by level and skill','#drills')+go('Free training','What anyone can do at home','#training'))}</div><div class="stackd">
   ${Cloud.head()?box('Coaches',go('Other coaches',coaches.length?coaches.filter(c=>c.ok).length+' using the app'+(waiting().length?', '+waiting().length+' waiting for you':''):'Each one gets their own private clients','#coaches')):''}
   ${box('Your clients',go('Add clients from a file','Spreadsheet, calendar file or a list','#add')+go('Help','Quick answers on how to do things','#help')+(Cloud.on?act('Send clients your link','They sign in, then you connect them','data-a="asklink" data-k="client"'):''))}
@@ -233,9 +275,11 @@ const FAQ={coach:[
     ['How do I add one client?','Tap Add at the bottom, then Add a new player.'],
     ['How do I add a whole spreadsheet?','Tap Add, then Add clients from a file. Give one column the heading Name. Check the list, then tap the green button.'],
     ['How do I bring in my Google or Apple calendar?','Export the calendar file on a computer, then choose it on the Add clients page. The steps are written there. It is a copy, so add it again when your calendar changes. Nothing is doubled.'],
+    ['What happens to lessons I add here when my iPhone calendar syncs?','They stay. The sync only changes lessons that came from the calendar, so move or cancel those in your calendar.'],
     ['Will an upload erase what I typed?','No. People already here only get what was missing.']]],
   ['Lessons and packages',[
     ['How do I schedule a lesson?','Tap Add, then Schedule a lesson. Pick once or every week.'],
+    ['How do clients book me?','They tap Book a lesson on their page and pick an open time, or Request a time for anything else. It waits on your Home page until you tap Book it. Set your hours under More, Open times.'],
     ['How do I log a lesson?','Tap Log lesson next to their name on Home, or tap Add, then Log a lesson.'],
     ['How do I renew a package?','Tap Renew next to their name on Home.'],
     ['How do I cancel a lesson?','Open the player or your Schedule and tap Cancel on that lesson.'],
@@ -248,6 +292,7 @@ client:[
   ['Using your page',[
     ['How do I sign in?','Tap Sign in and use your Gmail. Your coach then connects you.'],
     ['I can\'t see my lessons','Ask your coach to connect the Gmail you signed in with.'],
+    ['How do I book a lesson?','Under Your lessons, tap Book a lesson, then pick a day and a time. If none work, tap Request a time. It is set once your coach confirms.'],
     ['How do I say I can\'t make it?','Under Your lessons, tap Can\'t make it.'],
     ['How do I pay?','Tap Pay at the bottom.'],
     ['How do I count home practice?','Tap I practiced today.']]]]};
@@ -286,15 +331,15 @@ async function found(read){
 /* New people are added. People already here only get what they were missing, so nothing typed by hand is replaced. */
 function bringIn(){
   const a=imp.items.filter(x=>x.on&&x.name.trim()).map(x=>({x,p:known(x)}));if(!a.length)return toast('Tick at least one client.');
-  mark();if(S.sample)S={sample:false,since:'',players:[],requests:[]};const T=today();S.since=S.since||T;let n=0;
+  mark();if(S.sample)S={sample:false,since:'',players:[],requests:[]};const T=today(),mineToo=imp.from==='calendar'?{}:{own:true};S.since=S.since||T;let n=0;
   for(let{x,p}of a){
     p=p&&P(p.id)||twin(x.name);if(!p){p=clean({players:[{id:uid(),name:x.name.trim().replace(/(^|\s)([a-z])/g,(_,a,b)=>a+b.toUpperCase()).replace(/\s*&\s*| And /g,' and '),track:x.track,kind:x.kind}]}).players[0];S.players.push(p);n++}
     p.contact=p.contact||x.contact;p.age=p.age||x.age;if(p.track==='none'&&x.track)p.track=x.track;
     const r=rate({utr:x.rate.utr,alta:x.rate.alta,ntrp:(x.rate.ntrp||'').replace(/[^\d.]/g,''),ntrpType:(x.rate.ntrp||'').match(/[CS]$/i)?.[0].toUpperCase()});p.rate=rate(Object.fromEntries(Object.keys(r).map(k=>[k,p.rate[k]||r[k]])));
     if(Cloud.on)p.emails=mails([...p.emails,...x.emails]);if(!p.total&&x.total){p.total=x.total;p.used=x.used}
-    for(const s of x.slots)if(!p.slots.some(y=>y.day===s.day&&y.time===s.time))p.slots.push({...s});
+    for(const s of x.slots)if(!p.slots.some(y=>y.day===s.day&&y.time===s.time))p.slots.push({...s,...mineToo});
     for(const d of x.skip)if(!p.skip.includes(d))p.skip.push(d);
-    for(const e of x.extra)if(!on(e.date,p).length)p.extra.push({...e});
+    for(const e of x.extra)if(!on(e.date,p).length)p.extra.push({...e,...mineToo});
     for(const d of x.log){if(!p.log.some(l=>l.date===d))p.log.push({date:d,focus:-1,note:''});if(d<p.start)p.start=d}
     p.log.sort((a,b)=>a.date<b.date?1:-1)}
   S=clean(S);imp=null;location.hash='players';const o=a.length-n;save([n?plural(n,'client')+' added':'',o?o+' already here, updated':''].filter(Boolean).join(', '));
@@ -364,7 +409,7 @@ function player(p){
   ${history(p,true)}</div><div class="stackd">
   ${box('Package',p.total?`<div class="pad"><span class="big">${left(p)}</span> <span class="dim">of ${p.total} lessons left, 1 hour each</span>${pips(p)}${covers(p)?`<p class="dim" style="margin-top:10px">Covers lessons through ${nice(covers(p),{weekday:'short',month:'short',day:'numeric'})}</p>`:''}</div>`:empty('No package on file.'),`<button data-a="pack" data-id="${p.id}">${p.total?'Renew':'Add'}</button>`)}
   ${skills(p,`<button data-a="score" data-id="${p.id}">Update</button>`)}
-  ${box('Coming up',n.length?n.map(x=>`<div class="row"><div class="main"><b>${dayOf(x.date)}, ${clock(x.time)}</b><small>${kindName({...x,p})} · ${dur(x.mins)}${x.court?' · '+esc(x.court):''}</small></div><button data-a="skip" data-id="${p.id}" data-d="${x.date}">Cancel</button></div>`).join(''):empty('Nothing scheduled.'),`<button data-a="slot" data-id="${p.id}">Add</button>`)}
+  ${box('Coming up',n.length?n.map(x=>`<div class="row"><div class="main"><b>${dayOf(x.date)}, ${clock(x.time)}</b><small>${kindName({...x,p})} · ${dur(x.mins)}${x.court?' · '+esc(x.court):''}</small></div><button data-a="skip" data-id="${p.id}" data-d="${x.date}" data-t="${x.time}">Cancel</button></div>`).join(''):empty('Nothing scheduled.'),`<button data-a="slot" data-id="${p.id}">Add</button>`)}
   ${box('Homework',p.work.length?`<ul class="bul">${p.work.map(w=>`<li>${task(w)}</li>`).join('')}</ul>`:empty('No homework set.'),`<button data-a="work" data-id="${p.id}">Edit</button>`)}
   ${loginBox(p)}
   </div></div></div>`;
@@ -373,7 +418,7 @@ let wkOff=0;
 function schedule(){
   const s=add(today(),wkOff*7),d=Array.from({length:7},(_,i)=>add(s,i));
   return`<div class="wrap">${sample()}<div class="head"><div><h1>Schedule</h1><small>${nice(d[0])} to ${nice(d[6])}</small></div><button class="go" data-a="slot">Add lesson</button></div><div class="weeks"><button data-a="wk" data-n="-1">Earlier</button><button data-a="wk" data-n="0" aria-pressed="${!wkOff}">This week</button><button data-a="wk" data-n="1">Later</button></div>
-  <div class="week">${d.map(x=>{const a=on(x);return`<section class="box ${x===today()?'now':''} ${a.length?'':'free'}"><header><h2>${nice(x,{weekday:'short'})} <span class="dim" style="font-weight:400">${nice(x)}</span></h2></header>${a.map(l=>`<div class="slot" style="--c:${TC[l.p.track]}"><b>${clock(l.time)}</b><a href="#player-${l.p.id}">${esc(l.p.name)}</a><small>${kind(l)==='private'?'':kindName(l)+' · '}${dur(l.mins)}${l.court?' · '+esc(l.court):''}</small>${logged(l)?'<small style="color:#3fb950">Done</small>':x<=today()?`<button data-a="log" data-id="${l.p.id}" data-d="${x}">Log</button>`:`<button class="quiet" style="margin-left:-10px" data-a="skip" data-id="${l.p.id}" data-d="${x}">Cancel</button>`}</div>`).join('')||empty('Open')}</section>`}).join('')}</div></div>`;
+  <div class="week">${d.map(x=>{const a=on(x);return`<section class="box ${x===today()?'now':''} ${a.length?'':'free'}"><header><h2>${nice(x,{weekday:'short'})} <span class="dim" style="font-weight:400">${nice(x)}</span></h2></header>${a.map(l=>`<div class="slot" style="--c:${TC[l.p.track]}"><b>${clock(l.time)}</b><a href="#player-${l.p.id}">${esc(l.p.name)}</a><small>${kind(l)==='private'?'':kindName(l)+' · '}${dur(l.mins)}${l.court?' · '+esc(l.court):''}</small>${logged(l)?'<small style="color:#3fb950">Done</small>':x<=today()?`<button data-a="log" data-id="${l.p.id}" data-d="${x}" data-t="${l.time}">Log</button>`:`<button class="quiet" style="margin-left:-10px" data-a="skip" data-id="${l.p.id}" data-d="${x}" data-t="${l.time}">Cancel</button>`}</div>`).join('')||empty('Open')}</section>`}).join('')}</div></div>`;
 }
 let pl='orange';
 /* every lesson ever logged, newest first, one fold per month */
@@ -441,7 +486,7 @@ function me(p){
   <div class="head"><div><h1 class="named">Hi, ${esc(first(p))} ${chips(p)}</h1><div style="margin-top:6px">${track(p)}</div></div><button class="${did?'':'go'}" data-a="practice" data-id="${p.id}">${did?'Practiced today':'I practiced today'}</button></div>
   <div class="cols"><div class="stackd">
   ${p.recaps.length||p.updates.length?box('From your coach',p.recaps.slice().reverse().map((r,i)=>`<details class="month old" ${i?'':'open'}><summary><b>Recap, ${nice(r.date)}</b></summary>${card(r)}</details>`).join('')+news(p)):''}
-  ${box('Your lessons',n.length?`<div class="pad"><small>Next lesson</small><div style="font-size:26px;font-weight:600;line-height:1.2;margin:2px 0">${dayOf(x.date)}, ${clock(x.time)}</div><span class="dim">${dur(x.mins)}${x.court?' · '+esc(x.court):''}</span></div>${n.map(l=>`<div class="row"><div class="main">${nice(l.date,{weekday:'long',month:'short',day:'numeric'})}<small>${clock(l.time)}</small></div>${S.requests.some(r=>r.pid===p.id&&r.date===l.date)?tag('Request sent','#d29922'):`<button data-a="ask" data-id="${p.id}" data-d="${l.date}">Can't make it</button>`}</div>`).join('')}`:empty('Nothing scheduled yet.'))}
+  ${box('Your lessons',(n.length?`<div class="pad"><small>Next lesson</small><div style="font-size:26px;font-weight:600;line-height:1.2;margin:2px 0">${dayOf(x.date)}, ${clock(x.time)}</div><span class="dim">${dur(x.mins)}${x.court?' · '+esc(x.court):''}</span></div>${n.map(l=>`<div class="row"><div class="main">${nice(l.date,{weekday:'long',month:'short',day:'numeric'})}<small>${clock(l.time)}</small></div>${S.requests.some(r=>r.pid===p.id&&r.date===l.date&&!wish(r))?tag('Request sent','#d29922'):`<button data-a="ask" data-id="${p.id}" data-d="${l.date}">Can't make it</button>`}</div>`).join('')}`:empty('Nothing scheduled yet.'))+S.requests.filter(r=>r.pid===p.id&&wish(r)&&r.date>=today()&&!on(r.date,p).some(x=>x.time===wish(r).time)).sort((a,b)=>a.date<b.date?-1:1).map(r=>`<div class="row"><div class="main">${nice(r.date,{weekday:'long',month:'short',day:'numeric'})}<small>${clock(wish(r).time)}</small></div>${tag('Waiting for '+boss,'#d29922')}</div>`).join('')+`<div class="pad pair">${hours.on&&heard||who==='local'?`<button data-a="reqtime" data-id="${p.id}">Request a time</button><button class="go" data-a="book" data-id="${p.id}">Book a lesson</button>`:`<button data-a="reqtime" data-id="${p.id}" style="grid-column:1/-1">Request a time</button>`}</div>`)}
   ${box('Lessons left',`${p.total?`<div class="pad"><span class="big">${left(p)}</span> <span class="dim">of ${p.total}, 1 hour each</span>${pips(p)}</div>`:empty('No package on file.')}${who==='client'&&canPay()?`<div class="pad" style="padding-top:0">${payLinks()}</div>`:''}`)}
   ${box(st?`${st}-day streak`:'Lessons and practice',`<div class="pad">${heat(p)}</div>`)}
   ${history(p)}</div><div class="stackd">
@@ -488,7 +533,7 @@ function render(){
 function fromLink(){const w=location.hash.match(/^#with-([A-Za-z0-9]{2,60})$/);if(w){window.history.replaceState(null,'','#me');if(Cloud.on)Cloud.with(w[1]);return}
   const m=location.hash.match(/^#lessons=(.*)$/s);if(!m)return;let t='';try{t=decodeURIComponent(m[1].replace(/\+/g,' '))}catch(e){}window.history.replaceState(null,'','#overview');
   if(!Cloud.on||who==='coach')return sync(t,true);pend=t;try{sessionStorage.setItem('academy-pending',t)}catch(e){}}
-addEventListener('hashchange',()=>{fromLink();if($('#dlg').open)$('#dlg').close();render()});
+addEventListener('hashchange',()=>{if($('#dlg').open)$('#dlg').close();fromLink();render()});
 
 /* ---------- forms ---------- */
 let onsub=null;
@@ -530,53 +575,73 @@ function readLesson(s){
   if(time&&end&&mn(time)>mn(end)&&!/[ap]m/i.test(m[3]))time=readTime(m[3],'am');
   if(!time||!rest.trim())return null;let mins=end?mn(end)-mn(time):60;if(mins<=0)mins+=1440;return{name:rest.trim(),date,time,mins,court,weekly:!!m[1]};
 }
-const words=n=>n.toLowerCase().split(/[^a-z0-9\u00c0-\u024f]+/).filter(w=>w&&w!=='and');
+const words=n=>n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split(/[^a-z0-9\u00c0-\u024f]+/).filter(w=>w&&w!=='and');
 /* Same words in any order, or a short name that fits exactly one player (Sam and Sam Lee). */
-function match(n){const a=words(n),inn=(x,y)=>x.length&&x.every(w=>y.includes(w)),same=S.players.filter(p=>{const b=words(p.name);return inn(a,b)&&inn(b,a)});if(same.length)return same[0];const near=S.players.filter(p=>{const b=words(p.name);return inn(a,b)||inn(b,a)});return near.length===1?near[0]:null}
-function person(n){let p=match(n);if(!p){p=clean({players:[{id:uid(),name:n.replace(/(^|\s)([a-z])/g,(_,a,b)=>a+b.toUpperCase()).replace(/ And /g,' and ')}]}).players[0];S.players.push(p)}else if(words(n).length>words(p.name).length)p.name=n;return p}
+function close(n){const a=words(n),inn=(x,y)=>x.length&&x.every(w=>y.includes(w)),same=S.players.filter(p=>{const b=words(p.name);return inn(a,b)&&inn(b,a)});return same.length?[same[0]]:S.players.filter(p=>{const b=words(p.name);return inn(a,b)||inn(b,a)})}
+const match=n=>{const l=close(n);return l.length===1?l[0]:null};
+/* a first name on file grows into the full name, but never takes on words like "private lesson" */
+function person(n){let p=match(n);if(!p){p=clean({players:[{id:uid(),name:n.replace(/(^|\s)([a-z])/g,(_,a,b)=>a+b.toUpperCase()).replace(/ And /g,' and ')}]}).players[0];S.players.push(p)}else{const w=Bring.who(n);if(words(w).length>words(p.name).length&&words(p.name).length===1&&!Bring.other(w))p.name=w}return p}
 /* calendar events that aren't a person: paydays, babysitting, court reminders, all-day events */
-const notName=x=>x.mins>=300||/\d|\b(pay ?days?|book|courts?|babysit\w*|business|client|with|birthday)\b/i.test(x.name)||words(x.name).length>4;
+const notName=(x,n)=>x.mins>=300||!n||!twin(x.name)&&(Bring.other(x.name)||/\b(business|client|birthday)\b/i.test(x.name)||words(n).length>4||/\d|\bwith\b/i.test(x.name)&&!Bring.taught(x.name)&&!match(n));
 function sync(text,auto){
   text=text.replace(/^(\s*lessons? update)[ \t]*(?=lessons?:)/i,'$1\n');
-  let skipped=0;const L=text.split(/\n+/).map(s=>s.trim()).filter(Boolean),bad=[],les=[],oth=[];let full=false;
+  let skipped=0,unread=0;const both=[],busy=[],L=text.split(/\n+/).map(s=>s.trim()).filter(Boolean),bad=[],les=[],oth=[];let full=false;
   for(const l of L){
     if(/^lessons? update$/i.test(l)){full=true;continue}
-    let m=l.match(/^lessons?:\s*(.+)$/i);if(m){const x=readPlain(m[1])||readLesson(m[1]);if(!x)auto?skipped++:bad.push(l);else if(auto&&notName(x))skipped++;else les.push(x);continue}
+    let m=l.match(/^lessons?:\s*(.+)$/i);if(m){const x=readPlain(m[1])||readLesson(m[1]);if(!x){auto?(skipped++,unread++):bad.push(l);continue}const n=twin(x.name)?x.name:Bring.who(x.name);if(auto&&notName(x,n)){skipped++;if(!x.weekly&&x.mins<1440&&x.date>=today())busy.push({date:x.date,time:x.time,mins:x.mins})}else les.push(auto?{...x,name:n}:x);continue}
     m=l.match(/^package:\s*(.+?),\s*(\d+)\s*of\s*(\d+)\s*used$/i);if(m){oth.push(()=>{const p=person(m[1]);p.used=+m[2];p.total=+m[3]});continue}
     m=l.match(/^done:\s*([^,]+),\s*(.+)$/i);if(m){const d=m[2].split(',').map(readDate).filter(Boolean);if(d.length){oth.push(()=>{const p=person(m[1]);for(const x of d){if(!p.log.some(y=>y.date===x))p.log.push({date:x,focus:-1,note:''});if(x<p.start)p.start=x}p.log.sort((a,b)=>a.date<b.date?1:-1)});continue}}
     m=l.match(/^client:\s*(.+)$/i);if(m){oth.push(()=>person(m[1]));continue}
     bad.push(l);
   }
+  if(!les.length&&!oth.length&&full&&auto&&!unread&&!S.sample){
+    /* an empty calendar could also mean the Shortcut lost access to it, so ask before clearing */
+    const T=today(),clk=new Date().toTimeString().slice(0,5),keep=x=>x.own||x.date<T||x.date===T&&x.time<=clk,n=S.players.reduce((n,p)=>n+p.extra.filter(x=>!keep(x)).length+p.slots.filter(x=>!x.own).length,0);
+    S.busy=busy;if(!n){save();return toast('No lessons in your calendar right now.')}
+    return form('Your calendar has no lessons',`<p>${plural(n,'lesson')} from your calendar ${n===1?'is':'are'} still here. Clear ${n===1?'it':'them'}?</p><p class="dim">If your calendar does have lessons, close this and check that your Shortcut can still see it.</p>`,'Clear',()=>{mark();for(const p of S.players){p.extra=p.extra.filter(keep);p.slots=p.slots.filter(x=>x.own)}save('Calendar lessons cleared')});
+  }
   if(!les.length&&!oth.length)return toast("I couldn't read any lessons in that. Nothing was changed.");
   mark();if(S.sample)S={sample:false,players:[],requests:[]};
   const T=today(),d=new Date(),clk=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),courts=new Map(S.players.map(p=>[p.id,([...p.slots,...p.extra].find(x=>x.court)||{}).court||'']));
+  /* own marks a lesson the coach added here by hand (or from the dashboard). The calendar sync replaces everything else, never those.
+     When the calendar has the same lesson at the same time, the calendar takes it over. */
   /* a Shortcut only sends what is still ahead, so keep the lessons that already started today */
-  const past=les.some(x=>!x.weekly&&x.date<T),early=auto&&!past?on(T).filter(x=>x.time<=clk).map(x=>[x.p.id,{date:T,time:x.time,mins:x.mins,court:x.court}]):[];
-  if(full&&les.length)for(const p of S.players){p.slots=[];p.skip=p.skip.filter(d=>d<today());p.extra=past?[]:p.extra.filter(x=>x.date<T)}
+  const past=les.some(x=>!x.weekly&&x.date<T),early=auto&&!past?on(T).filter(x=>x.time<=clk&&!x.own).map(x=>[x.p.id,{date:T,time:x.time,mins:x.mins,court:x.court}]):[];
+  if(full&&les.length)for(const p of S.players){p.slots=p.slots.filter(x=>x.own);if(!p.slots.length)p.skip=p.skip.filter(d=>d<T);p.extra=p.extra.filter(x=>x.own||!past&&x.date<T)}
   if(full&&les.length)for(const[id,x]of early)P(id)?.extra.push(x);
   /* longest names first, so a short name finds its full one */
-  const all=les.map(x=>({n:x.name,f(){const p=person(x.name),s={time:x.time,mins:x.mins,court:x.court||courts.get(p.id)||''};if(x.weekly){if(!p.slots.some(y=>y.day===at(x.date).getDay()&&y.time===x.time))p.slots.push({day:at(x.date).getDay(),from:x.date,...s})}else if(!p.extra.some(y=>y.date===x.date&&y.time===x.time))p.extra.push({date:x.date,...s})}})).sort((a,b)=>words(b.n).length-words(a.n).length);
+  const all=les.map(x=>({n:x.name,f(){const c=close(x.name);if(c.length>1){both.push(x.name+' could be '+c.slice(0,3).map(p=>p.name).join(' or '));return}const p=person(x.name),s={time:x.time,mins:x.mins,court:x.court||courts.get(p.id)||'',...(full?{}:{own:true})},same=p.extra.find(y=>y.date===x.date&&y.time===x.time);if(x.weekly){if(!p.slots.some(y=>y.day===at(x.date).getDay()&&y.time===x.time))p.slots.push({day:at(x.date).getDay(),from:x.date,...s})}else if(same){if(full)delete same.own}else if(!on(x.date,p).some(y=>y.time===x.time))p.extra.push({date:x.date,...s})}})).sort((a,b)=>words(b.n).length-words(a.n).length);
   all.forEach(x=>x.f());oth.forEach(f=>f());
   /* anything before the first sync is history: shown as taught, without touching the package count */
-  S.since=S.since||T;
+  S.since=S.since||T;if(full&&auto)S.busy=busy;
   for(const p of S.players){for(const x of p.extra)if(x.date<S.since&&!p.log.some(l=>l.date===x.date)){p.log.push({date:x.date,focus:-1,note:''});if(x.date<p.start)p.start=x.date}
     p.extra=p.extra.filter(x=>x.date>=S.since);p.log.sort((a,b)=>a.date<b.date?1:-1)}
   S=clean(S);wkOff=0;
-  save(les.length+' lessons synced'+(skipped?', '+skipped+' other events skipped':'')+(bad.length?", but I couldn't read: "+bad[0]:''));
+  save((les.length-both.length)+' lessons synced'+(both.length?'. '+both[0]+', so add the last name in your calendar':'')+(skipped?', '+skipped+' other events skipped':'')+(bad.length?", but I couldn't read: "+bad[0]:''));
 }
 /* players for a quick pick: anyone with a lesson today or not logged yet first */
 let pk='',pdo='';
 const picks=()=>{const hot=new Map();for(const x of [...unlogged(),...on(today()).filter(x=>!logged(x))])hot.set(x.p.id,x);
   return S.players.filter(p=>p.name.toLowerCase().includes(pk.toLowerCase())).sort((a,b)=>hot.has(b.id)-hot.has(a.id)||active(b)-active(a)||a.name.localeCompare(b.name)).map(p=>{const h=hot.get(p.id);return act(esc(p.name),h?dayOf(h.date)+', '+clock(h.time):packLine(p),`type="button" data-a="picked" data-id="${p.id}" data-d="${h?h.date:today()}"`)}).join('')||empty('No player matches that.')};
 const A={
-  plus(){form('What do you want to do?','<div class="list">'+act('Log a lesson','You taught it, now save it','type="button" data-a="pick" data-do="log"')+act('Add a private note','Only you see it until you send a recap','type="button" data-a="pick" data-do="update"')+act('Schedule a lesson','Once or every week','type="button" data-a="slot"')+act('Add a new player','Name, level and package','type="button" data-a="edit"')+`<a class="row big" href="#add"><div class="main"><b>Add clients from a file</b><small>Spreadsheet or calendar</small></div></a>`+'</div>')},
+  plus(){form('What do you want to do?','<div class="list">'+act('Log a lesson','You taught it, now save it','type="button" data-a="pick" data-do="log"')+act('Add a private note','Only you see it until you send a recap','type="button" data-a="pick" data-do="update"')+act('Book an open time','Pick from your calendar','type="button" data-a="book"')+act('Schedule a lesson','Any time, once or every week','type="button" data-a="slot"')+act('Add a new player','Name, level and package','type="button" data-a="edit"')+`<a class="row big" href="#add"><div class="main"><b>Add clients from a file</b><small>Spreadsheet or calendar</small></div></a>`+'</div>')},
   pick(d){if(!S.players.length)return toast('Add a player first.');pdo=d.do;pk='';form(d.do==='log'?'Who did you teach?':'Who is it for?',(S.players.length>8?'<input id="pk" type="search" placeholder="Find a name" aria-label="Find a name">':'')+`<div class="list" id="picks">${picks()}</div>`)},
   picked(d){if(pdo==='log')return A.log(d);location.hash='player-'+d.id;setTimeout(()=>{const m=$('#qm');if(m){m.scrollIntoView({block:'center'});m.focus()}},80)},
   sync(){form('Sync calendar',F('Paste your lesson list',`<textarea class="tall" name="t" required placeholder="Lessons update&#10;Lesson: every Tuesday 5pm-6pm Sam from 1/5/2027&#10;Package: Sam, 1 of 5 used"></textarea>`)+'<small>Names are matched to your players. Scores, goals and notes stay as they are.</small>','Sync',f=>sync(f.t))},
   close(){$('#dlg').close()},
-  undo(){if(undo){const u=clean(JSON.parse(undo)),drop=S.players.filter(p=>!u.players.some(x=>x.id===p.id)).map(p=>p.id);
-    if(Cloud.on)for(const p of u.players)p.practice=P(p.id)?.practice||p.practice;
-    S=u;undo=null;save('Undone',1,drop)}},
+  /* Takes back only what the last action changed, so news from a client or another device since then stays. */
+  undo(){
+    if(!undo)return;const B=clean(JSON.parse(undo.b)),N=clean(JSON.parse(undo.a||undo.b)),C=Cloud.canon;undo=null;
+    const gone=(a,b)=>a.filter(x=>!b.some(y=>C(y)===C(x))),mix=(c,b,n)=>C(c)===C(n)?b:[...c.filter(x=>!gone(n,b).some(y=>C(y)===C(x))),...gone(b,n)];
+    const drop=N.players.filter(p=>!B.players.some(x=>x.id===p.id)).map(p=>p.id);
+    if(B.sample)S=B;else{
+      S.players=S.players.filter(p=>!drop.includes(p.id));
+      for(const b of B.players){const n=N.players.find(p=>p.id===b.id),c=P(b.id);if(!n){if(!c)S.players.push(b);continue}if(!c)continue;
+        for(const k in b)if(C(b[k])!==C(n[k]))c[k]=Array.isArray(b[k])?mix(c[k],b[k],n[k]):b[k];c.log.sort((x,y)=>x.date<y.date?1:x.date>y.date?-1:0)}
+      const ids=l=>l.map(x=>x.id),nb=ids(B.requests),nn=ids(N.requests),here=ids(S.requests);
+      S.requests=[...S.requests.filter(x=>nb.includes(x.id)||!nn.includes(x.id)),...B.requests.filter(x=>!nn.includes(x.id)&&!here.includes(x.id))];
+      if(B.since!==N.since)S.since=B.since}
+    save('Undone',1,drop)},
   signin(){going=true;if(who==='out'&&!inApp)Cloud.signIn();else if(who==='offline')location.reload();else location.hash='signin'},
   async out(){if(await Cloud.signOut()===false)return toast('Some changes are still saving. Get online, then sign out.');location.hash='home';location.reload()},
   reload(){location.reload()},
@@ -616,20 +681,22 @@ const A={
   dseg(d){ds=+d.n;render()},dall(d){dl=d.k;ds=-1;dq='';location.hash='drills'},
   assign(d){if(!S.players.length)return toast('Add a player first.');form('Assign '+d.t,F('Player',`<select name="p">${opt(S.players.slice().sort((a,b)=>active(b)-active(a)||a.name.localeCompare(b.name)).map(p=>[p.id,p.name]))}</select>`)+'<small>It goes in their homework with a link to the drill.</small>','Add to homework',f=>{const p=P(f.p),w='USTA: '+d.t;if(p.work.includes(w))return toast(first(p)+' already has that one.');mark();p.work.push(w);save('Added to homework for '+first(p))})},
   plan(d){pl=d.k;render()},seg(d){seg=+d.n;render()},wk(d){wkOff=+d.n?wkOff+ +d.n:0;render()},
-  edit(d){const p=P(d.id);form(p?'Edit player':'Add player',F('Name',`<input name="name" required maxlength="80" value="${esc(p?.name)}">`)+`<div class="two">${F('Age',`<input name="age" type="number" min="3" max="110" value="${esc(p?.age)}">`)}${F('Level',`<select name="track">${opt(Object.entries(PLANS).map(([k,v])=>[k,v.name]).concat([['none','Not set']]),p?.track||'beginner')}</select>`)}</div>`+`<fieldset><legend>Ratings, if they have them</legend><div class="three">${F('UTR',`<input name="utr" inputmode="decimal" pattern="\\d{1,2}(\\.\\d{1,2})?" title="A number from 1 to 16.5, like 4.35" placeholder="4.35" value="${esc(p?.rate.utr)}">`)}${F('ALTA level',`<select name="al">${opt([['','None'],['AA','AA'],['A','A'],['B','B'],['C','C']],(p?.rate.alta||'').replace(/\d+/,''))}</select>`)}${F('ALTA flight',`<input name="af" type="number" min="1" max="10" placeholder="4" value="${esc((p?.rate.alta||'').replace(/\D+/,''))}">`)}</div><div class="two">${F('USTA NTRP',`<select name="ntrp">${opt([['','None'],...Array.from({length:12},(_,i)=>(1.5+i/2).toFixed(1)).map(n=>[n,n])],p?.rate.ntrp)}</select>`)}${F('NTRP type',`<select name="nt">${opt([['','Not set'],['C','C, computer'],['S','S, self-rated']],p?.rate.ntrpType)}</select>`)}</div></fieldset>`+F('Lesson type',`<select name="kind">${opt(Object.entries(KINDS).map(([k,v])=>[k,v.name+', '+v.who]),p?.kind||'private')}</select>`)+F('Parent or guardian, if a child',`<input name="contact" maxlength="80" placeholder="Elena (mom)" value="${esc(p?.contact)}">`)+(Cloud.on?F('Gmail they sign in with',`<input name="emails" type="email" multiple maxlength="400" placeholder="Add a comma between two" value="${esc((p?.emails||[]).join(', '))}">`):'')+`<div class="two">${F('1-hour lessons in package',`<input name="total" type="number" min="0" max="500" required value="${p?p.total:PACK}">`)}${F('Lessons used',`<input name="used" type="number" min="0" max="500" required value="${p?p.used:0}">`)}</div>`+(p?`<button type="button" data-a="remove" data-id="${p.id}" style="color:var(--bad)">Remove player</button>`:''),p?'Save':'Add player',f=>{
+  edit(d){const p=P(d.id);form(p?'Edit player':'Add player',F('Name',`<input name="name" required maxlength="80" value="${esc(p?.name)}">`)+`<div class="two">${F('Age',`<input name="age" type="number" min="3" max="110" value="${esc(p?.age)}">`)}${F('Level',`<select name="track">${opt(Object.entries(PLANS).map(([k,v])=>[k,v.name]).concat([['none','Not set']]),p?.track||'beginner')}</select>`)}</div>`+`<fieldset><legend>Ratings, if they have them</legend><div class="three">${F('UTR',`<input name="utr" inputmode="decimal" pattern="(?:[1-9]|1[0-5])(?:\\.\\d{1,2})?|16(?:\\.[0-4]\\d?|\\.50?)?" title="A number from 1 to 16.5, like 4.35" placeholder="4.35" value="${esc(p?.rate.utr)}">`)}${F('ALTA level',`<select name="al">${opt([['','None'],['AA','AA'],['A','A'],['B','B'],['C','C']],(p?.rate.alta||'').replace(/\d+/,''))}</select>`)}${F('ALTA flight',`<input name="af" type="number" min="1" max="10" placeholder="4" value="${esc((p?.rate.alta||'').replace(/\D+/,''))}">`)}</div><div class="two">${F('USTA NTRP',`<select name="ntrp">${opt([['','None'],...Array.from({length:12},(_,i)=>(1.5+i/2).toFixed(1)).map(n=>[n,n])],p?.rate.ntrp)}</select>`)}${F('NTRP type',`<select name="nt">${opt([['','Not set'],['C','C, computer'],['S','S, self-rated']],p?.rate.ntrpType)}</select>`)}</div></fieldset>`+F('Lesson type',`<select name="kind">${opt(Object.entries(KINDS).map(([k,v])=>[k,v.name+', '+v.who]),p?.kind||'private')}</select>`)+F('Parent or guardian, if a child',`<input name="contact" maxlength="80" placeholder="Elena (mom)" value="${esc(p?.contact)}">`)+(Cloud.on?F('Gmail they sign in with',`<input name="emails" type="email" multiple maxlength="400" placeholder="Add a comma between two" value="${esc((p?.emails||[]).join(', '))}">`):'')+`<div class="two">${F('1-hour lessons in package',`<input name="total" type="number" min="0" max="500" step="0.5" required value="${p?p.total:PACK}">`)}${F('Lessons used',`<input name="used" type="number" min="0" max="500" step="0.5" required value="${p?p.used:0}">`)}</div>`+(p?`<button type="button" data-a="remove" data-id="${p.id}" style="color:var(--bad)">Remove player</button>`:''),p?'Save':'Add player',f=>{
       if(!f.name.trim())return;mark();const v={name:f.name.trim(),age:f.age?+f.age:'',track:f.track,kind:f.kind,contact:f.contact.trim(),total:+f.total,used:+f.used,...(Cloud.on?{emails:mails(f.emails.split(/[,;\s]+/))}:{}),rate:rate({utr:f.utr,alta:f.al?f.al+f.af:'',ntrp:f.ntrp,ntrpType:f.ntrp?f.nt:''})};if(f.utr&&!v.rate.utr)return toast('UTR should be a number from 1 to 16.5.');
       if(p)Object.assign(P(p.id),v);else{const n=clean({players:[{id:uid(),...v}]}).players[0];S.players.push(n);location.hash='player-'+n.id}
       save(p?'Saved':'Player added')})},
   remove(d){const p=P(d.id);if(!confirm('Remove '+p.name+' and all their history?'))return;mark();S.players=S.players.filter(x=>x!==p);S.requests=S.requests.filter(r=>r.pid!==p.id);$('#dlg').close();location.hash='players';save('Player removed',0,[p.id])},
-  log(d){const p=P(d.id),x=on(d.d,p)[0]||{mins:60,kind:p.kind},take=p.total?Math.max(1,Math.floor(x.mins/60)):0;form('Log lesson for '+first(p),`<div class="two">${F('Date',`<input name="date" type="date" required max="${today()}" value="${d.d}">`)}${F('Main focus',`<select name="focus">${opt(SEGMENTS.map((s,i)=>[i,s.name]),0)}</select>`)}</div>`+F('Notes',`<textarea name="note" maxlength="1500" placeholder="What clicked, what to work on next"></textarea>`)+`<div class="two">${F('Lesson type',`<select name="k">${opt(Object.entries(KINDS).map(([k,v])=>[k,v.name]),kind({...x,p}))}</select>`)}${F('Take from package',`<select name="u">${opt([[0,'None'],[1,'1 hour'],[2,'2 hours'],[3,'3 hours']],take)}</select>`)}</div>`+`<small>Only you see these notes until you send a recap. ${p.total?left(p)+' package lessons left now.':'No package on file.'}</small>`,'Save lesson',f=>{mark();const q=P(p.id);q.log.push({date:f.date,focus:+f.focus,note:'',kind:f.k});if(f.note.trim())q.priv.push({id:uid(),date:f.date,text:f.note.trim(),s:+f.focus,from:0,to:0,les:true,on:false,r:''});q.log.sort((a,b)=>a.date<b.date?1:-1);q.used+=+f.u;save('Lesson logged'+(q.total?'. '+left(q)+' left.':''));const z=P(p.id);if(since(z)>=EVERY)form('Time for a recap?',`<p>Lesson logged. That's ${sinceLine(z)} for ${esc(first(z))}.</p><p class="dim">You choose what they see. Nothing goes out until you tap Send.</p>`,'Make the recap',()=>{$('#toast').hidden=true;location.hash='recap-'+z.id})})},
-  pack(d){const p=P(d.id);form((p.total?'Renew':'Add')+' package for '+first(p),F('Lessons to add',`<input name="n" type="number" min="1" max="200" required value="${PACK}">`)+`<small>Each lesson is 1 hour.${left(p)?' The '+left(p)+' left over carry forward.':''}</small>`,'Save',f=>{mark();const q=P(p.id);q.total=left(q)+ +f.n;q.used=0;save('Package renewed')})},
+  log(d){const p=P(d.id),day=on(d.d,p),x=day.find(y=>y.time===d.t)||day.find(y=>!logged(y))||{mins:60,kind:p.kind},take=p.total?Math.min(3,Math.max(1,Math.round(x.mins/30)/2)):0;form('Log lesson for '+first(p),`<div class="two">${F('Date',`<input name="date" type="date" required max="${today()}" value="${d.d}">`)}${F('Main focus',`<select name="focus">${opt(SEGMENTS.map((s,i)=>[i,s.name]),0)}</select>`)}</div>`+F('Notes',`<textarea name="note" maxlength="1500" placeholder="What clicked, what to work on next"></textarea>`)+`<div class="two">${F('Lesson type',`<select name="k">${opt(Object.entries(KINDS).map(([k,v])=>[k,v.name]),kind({...x,p}))}</select>`)}${F('Take from package',`<select name="u">${opt([[0,'None'],[.5,'Half an hour'],[1,'1 hour'],[1.5,'1.5 hours'],[2,'2 hours'],[2.5,'2.5 hours'],[3,'3 hours']],take)}</select>`)}</div>`+`<small>Only you see these notes until you send a recap. ${p.total?left(p)+' package lessons left now.':'No package on file.'}</small>`,'Save lesson',f=>{mark();const q=P(p.id),z0=f.date===d.d?x.time:on(f.date,q).find(y=>!logged(y))?.time;q.log.push({date:f.date,focus:+f.focus,note:'',kind:f.k,...(z0?{time:z0}:{})});if(f.note.trim())q.priv.push({id:uid(),date:f.date,text:f.note.trim(),s:+f.focus,from:0,to:0,les:true,on:false,r:''});q.log.sort((a,b)=>a.date<b.date?1:-1);q.used+=+f.u;save('Lesson logged'+(q.total?'. '+left(q)+' left.':''));const z=P(p.id);if(since(z)>=EVERY)form('Time for a recap?',`<p>Lesson logged. That's ${sinceLine(z)} for ${esc(first(z))}.</p><p class="dim">You choose what they see. Nothing goes out until you tap Send.</p>`,'Make the recap',()=>{$('#toast').hidden=true;location.hash='recap-'+z.id})})},
+  pack(d){const p=P(d.id),over=q=>q.total?Math.max(0,q.used-q.total):0;form((p.total?'Renew':'Add')+' package for '+first(p),F('Lessons to add',`<input name="n" type="number" min="1" max="200" required value="${PACK}">`)+`<small>Each lesson is 1 hour.${left(p)?' The '+left(p)+' left over carry forward.':''}${over(p)?' '+(over(p)===1?'1 lesson':over(p)+' lessons')+' taught after the last package ran out '+(over(p)<=1?'comes':'come')+' off this one.':''}</small>`,'Save',f=>{mark();const q=P(p.id);const o=Math.min(over(q),+f.n);q.total=left(q)+ +f.n;q.used=o;save('Package renewed')})},
   score(d){const p=P(d.id);form('Score '+first(p),SEGMENTS.map((s,i)=>`<label><span>${s.name}: <output>${now(p)[i]}</output> of 5</span><input type="range" name="s${i}" min="1" max="5" step="1" value="${now(p)[i]}"></label>`).join(''),'Save scores',f=>{mark();const q=P(p.id),v=SEGMENTS.map((_,i)=>+f['s'+i]),l=q.scores[q.scores.length-1];if(l&&l.date===today()&&q.scores.length>1)l.v=v;else q.scores.push({date:today(),v});save('Scores updated')})},
   goaladd(d){const p=P(d.id);form('Add a goal for '+first(p),F('Goal',`<input name="t" required maxlength="200" placeholder="Get 5 of 10 serves in">`),'Add goal',f=>{if(!f.t.trim())return;mark();P(p.id).goals.push({t:f.t.trim(),done:''});save('Goal added')})},
   goal(d){mark();const g=P(d.id).goals[+d.i];g.done=g.done?'':today();save(g.done?'Goal reached':'Goal reopened')},
   work(d){const p=P(d.id);form('Homework for '+first(p),F('One task per line',`<textarea name="t" maxlength="1500">${esc(p.work.join('\n'))}</textarea>`),'Save',f=>{mark();P(p.id).work=f.t.split('\n').map(x=>x.trim()).filter(Boolean);save('Homework saved')})},
-  slot(d){if(!S.players.length)return toast('Add a player first.');form('Add lesson',F('Player',`<select name="p">${opt(S.players.map(p=>[p.id,p.name]),d.id)}</select>`)+`<div class="two">${F('First date',`<input name="date" type="date" required value="${today()}">`)}${F('Time',`<input name="time" type="time" required value="16:00">`)}</div><div class="two">${F('Length',`<select name="mins">${opt([60,30,45,90,120].map(n=>[n,dur(n)]),60)}</select>`)}${F('Court',`<input name="court" maxlength="40" placeholder="Court 1">`)}</div>`+F('Lesson type',`<select name="k"><option value="">Their usual type</option>${opt(Object.entries(KINDS).map(([k,v])=>[k,v.name+', '+v.who]),'')}</select>`)+F('Repeats',`<select name="r"><option value="w">Every week</option><option value="o">Just once</option></select>`),'Add lesson',f=>{mark();const p=P(f.p),s={time:f.time,mins:+f.mins,court:f.court.trim(),...kindOf({kind:f.k})};
-      if(f.r==='w'){p.slots.push({day:at(f.date).getDay(),from:f.date,...s});p.skip=p.skip.filter(x=>x!==f.date)}else p.extra.push({date:f.date,...s});save('Lesson added')})},
-  skip(d){const p=P(d.id),one=p.extra.some(x=>x.date===d.d);form('Cancel '+dayOf(d.d)+'?',`<p>${esc(p.name)}. No lesson is taken from the package.</p>`+(one?'':F('Cancel',`<select name="r"><option value="o">Only this date</option><option value="a">Every ${DAYS[at(d.d).getDay()]} from now on</option></select>`)),'Cancel lesson',f=>{mark();const q=P(p.id);if(one)q.extra=q.extra.filter(x=>x.date!==d.d);else if(f.r==='a')q.slots=q.slots.filter(x=>x.day!==at(d.d).getDay());else q.skip.push(d.d);save('Lesson cancelled')})},
+  slot(d){if(!S.players.length)return toast('Add a player first.');form('Add lesson',F('Player',`<select name="p">${opt(S.players.map(p=>[p.id,p.name]),d.id)}</select>`)+`<div class="two">${F('First date',`<input name="date" type="date" required value="${today()}">`)}${F('Time',`<input name="time" type="time" required value="16:00">`)}</div><div class="two">${F('Length',`<select name="mins">${opt([60,30,45,90,120].map(n=>[n,dur(n)]),60)}</select>`)}${F('Court',`<input name="court" maxlength="40" placeholder="Court 1">`)}</div>`+F('Lesson type',`<select name="k"><option value="">Their usual type</option>${opt(Object.entries(KINDS).map(([k,v])=>[k,v.name+', '+v.who]),'')}</select>`)+F('Repeats',`<select name="r"><option value="w">Every week</option><option value="o">Just once</option></select>`),'Add lesson',f=>{const p=P(f.p),s={time:f.time,mins:+f.mins,court:f.court.trim(),...kindOf({kind:f.k})},wd=at(f.date).getDay();
+      if(f.r==='w'?p.slots.some(x=>x.day===wd&&x.time===f.time):on(f.date,p).some(x=>x.time===f.time))return toast(first(p)+' already has a lesson then.');
+      mark();p.skip=p.skip.filter(x=>x!==f.date+'T'+f.time);
+      if(f.r==='w'){if(f.date<p.start)p.start=f.date;p.slots.push({day:at(f.date).getDay(),from:f.date,...s,own:true});p.skip=p.skip.filter(x=>x!==f.date)}else p.extra.push({date:f.date,...s,own:true});save('Lesson added')})},
+  skip(d){const p=P(d.id),wd=at(d.d).getDay(),week=x=>x.day===wd&&x.time===d.t,one=!p.slots.some(x=>week(x)&&d.d>=x.from);form('Cancel '+dayOf(d.d)+', '+clock(d.t)+'?',`<p>${esc(p.name)}. No lesson is taken from the package.</p>`+(one?'':F('Cancel',`<select name="r"><option value="o">Only this date</option><option value="a">Every ${DAYS[wd]} at ${clock(d.t)} from now on</option></select>`)),'Cancel lesson',f=>{mark();const q=P(p.id);q.extra=q.extra.filter(x=>x.date!==d.d||x.time!==d.t);if(f.r==='a')q.slots=q.slots.filter(x=>!week(x));else if(!one)q.skip.push(d.d+'T'+d.t);save('Lesson cancelled')})},
   ask(d){const p=P(d.id);if(who==='coach')return toast('This is a preview. '+first(p)+' uses this from their own login.');form("Can't make "+dayOf(d.d),F('Message to your coach',`<textarea name="m" maxlength="500" placeholder="A time that works better"></textarea>`),'Send request',f=>{if(who==='client'){Cloud.ask({id:uid()+uid(),pid:p.id,date:d.d,msg:f.m.trim()});return toast('Sent to '+boss)}mark();S.requests.push({id:uid(),pid:p.id,date:d.d,msg:f.m.trim()});save('Request added to the coach dashboard')})},
   shop(){const f=(k,w)=>`<input name="${k}-${w}" type="number" min="0" max="5000" step="0.01" inputmode="decimal" placeholder="Ask me" value="${cost(k,w)||''}">`;
     form('Prices and links',(Cloud.on&&!Cloud.head()?F('Your name, as clients see it',`<input name="me" required maxlength="80" value="${esc(boss)}">`):'')+Object.entries(KINDS).map(([k,v])=>`<fieldset><legend>${v.name}, ${v.who}</legend><div class="two">${F('1 lesson, $',f(k,'one'))}${F(PACK+' lessons, $',f(k,'pack'))}</div></fieldset>`).join('')+`<label class="tick"><input type="checkbox" name="each" ${shop.semi?.each?'checked':''}> Semi-private and group prices are per person</label>`
@@ -638,8 +705,23 @@ const A={
       const user=f.venmo.trim().replace(/^.*venmo\.com\/(u\/)?/i,'').replace(/[?/].*$/,'').replace(/^@/,'').replace(/[^\w-]/g,'');
       shop=pr;till={venmo:user,zelle:f.zelle.trim(),name:f.zname.trim()};if(f.me?.trim())boss=f.me.trim();Cloud.saveShop(pr,till,f.me?.trim());render();toast('Saved. Clients can see it now.')})},
   ok(d){mark();const r=S.requests.find(x=>x.id===d.id),p=P(r.pid);
-    if(p.extra.some(x=>x.date===r.date))p.extra=p.extra.filter(x=>x.date!==r.date);else p.skip.push(r.date);S.requests=S.requests.filter(x=>x!==r);save('Lesson cancelled. Add a new time in Schedule.')},
-  miss(d){mark();P(d.id).skip.push(d.d);save('Marked as not taught')},
+    p.extra=p.extra.filter(x=>x.date!==r.date);if(on(r.date,p).length)p.skip.push(r.date);S.requests=S.requests.filter(x=>x!==r);save('Lesson cancelled. Add a new time in Schedule.')},
+  /* ---------- booking ---------- */
+  book(d){if(!S.players.length)return toast('Add a player first.');const o=Object.keys(canBook()).sort();bk={d:o[0]||'',t:''};const c=who==='client',p=P(d.id);
+    form('Book a lesson',(c?'':F('Player',`<select name="p">${opt(S.players.map(x=>[x.id,x.name]),p?.id)}</select>`))+'<div id="book" class="stack"></div>'+(c?F('Note, if you want',`<input name="m" maxlength="300">`)+`<button type="button" class="quiet" data-a="reqtime" data-id="${p.id}">None of these work? Request a time</button>`:''),'Pick a time',f=>{
+      if(!bk.t)return;const q=P(c?p.id:f.p);if(c)return sendWish(q,'book',bk.d,bk.t,60,f.m);mark();A.put(q,bk.d,bk.t,60)});drawBook()},
+  bkday(d){bk={d:d.d,t:''};drawBook()},bktime(d){bk.t=d.t;drawBook()},
+  reqtime(d){const p=P(d.id);form('Request a time',`<div class="two">${F('Day',`<input name="date" type="date" required min="${today()}" value="${add(today(),1)}">`)}${F('Time',`<input name="time" type="time" required value="16:00">`)}</div>${F('Length',`<select name="n">${opt([60,90,120].map(n=>[n,dur(n)]),60)}</select>`)}${F('Note, if you want',`<textarea name="m" maxlength="400" placeholder="Any evening that week works too"></textarea>`)}<small>${esc(boss)} will check it and get back to you.</small>`,'Send request',f=>sendWish(p,'time',f.date,f.time,+f.n,f.m))},
+  put(p,date,time,mins){p.skip=p.skip.filter(x=>x!==date+'T'+time);p.extra.push({date,time,mins,court:'',own:true});save('Lesson booked',1);
+    setTimeout(()=>form('Booked',`<p><b>${esc(p.name)}</b>, ${dayOf(date)}, ${clock(time)}.</p><p class="dim">It's on ${esc(first(p))}'s page now. The app doesn't send alerts, so text them. It isn't in your phone's calendar yet.</p><button type="button" class="go wide" data-a="ics" data-id="${p.id}" data-d="${date}" data-t="${time}" data-n="${mins}">Add to my calendar</button>`),120)},
+  bookit(d){const r=S.requests.find(x=>x.id===d.id);if(!r)return;const p=P(r.pid),w=wish(r),c=clash(r.date,w.time,w.mins,r.id);if(c&&!confirm((c.p?'You have '+c.p.name+' then.':c.how?'Someone else asked for this time too.':'You are busy then.')+' Book it anyway?'))return;mark();S.requests=S.requests.filter(x=>x!==r);A.put(p,r.date,w.time,w.mins)},
+  ics(d){const p=P(d.id),x=n=>d.d.replace(/-/g,'')+'T'+hhmm(n).replace(':','')+'00',a=document.createElement('a'),s=min(d.t);
+    a.href=URL.createObjectURL(new Blob([['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Gabby Tennis//EN','BEGIN:VEVENT','UID:'+uid()+uid()+'@gabby-tennis','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),'DTSTART:'+x(s),'DTEND:'+x(Math.min(1439,s+ +d.n)),'SUMMARY:'+p.name.replace(/[\\;,]/g,'\\$&'),'END:VEVENT','END:VCALENDAR',''].join('\r\n')],{type:'text/calendar'}));
+    if(!/iPhone|iPad/.test(navigator.userAgent))a.download='lesson.ics';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),20000)},
+  hours(){const H=hours;form('Open times',`<label class="tick"><input type="checkbox" name="on" ${H.on?'checked':''}> Let clients book open times</label><div class="two">${F('Earliest start',`<input name="from" type="time" required value="${H.from}">`)}${F('Latest finish',`<input name="to" type="time" required value="${H.to}">`)}</div>${F('First lesson on an empty day',`<input name="first" type="time" required value="${H.first}">`)}<fieldset><legend>Days off</legend><div class="days">${DAYS.map((n,i)=>`<label class="tick"><input type="checkbox" name="d${i}" ${H.off.includes(i)?'checked':''}> ${n.slice(0,3)}</label>`).join('')}</div></fieldset><small>After the first lesson, only the hour before and the hour after a booked lesson open up. You confirm every booking.</small>`,'Save',f=>{
+      if(min(f.to)<min(f.from)+60)return toast('Latest finish has to be at least an hour after the earliest start.');
+      hours={...H,on:!!f.on,from:f.from,to:f.to,first:f.first,off:DAYS.map((_,i)=>i).filter(i=>f['d'+i])};hours.days=openDays();if(Cloud.on)Cloud.saveOpen(hours);render();toast('Saved. Clients can see it now.')})},
+  miss(d){mark();P(d.id).skip.push(d.d+'T'+d.t);save('Marked as not taught')},
   no(d){mark();S.requests=S.requests.filter(x=>x.id!==d.id);save('Request dismissed')},
   practice(d){if(who==='coach')return toast('This is a preview. '+first(P(d.id))+' uses this from their own login.');
     if(who==='client'){const y=!P(d.id).practice.includes(today());Cloud.practice(d.id,today(),y);return toast(y?'Nice work. Practice saved.':'Practice removed')}
@@ -689,12 +771,14 @@ function arrive(){
 }
 if(Cloud.on)try{pend=sessionStorage.getItem('academy-pending')||''}catch(e){}
 fromLink();render();
+{let d=today();const roll=()=>{if(d===today())return;d=today();soft();publish()};setInterval(roll,30000);document.addEventListener('visibilitychange',roll);addEventListener('pageshow',roll)}
 if(Cloud.on)Cloud.start({
   state(s){const was=who;who=s;if(location.hash==='#coach')applying=s==='new'||applying;
     if(['coach','client','new','asked'].includes(s)&&(going||s==='coach'&&asked||['','#','#signin'].includes(location.hash)||s==='coach'&&location.hash==='#coach')){going=false;window.history.replaceState(null,'',s==='coach'?'#overview':'#me');shown=''}
     if(s==='coach'&&was!=='coach'){asked=null;arrive()}if(was!==s||s==='new')soft()},
-  players(l,since){const c=clean({players:l,since});c.players.sort((a,b)=>a.name.localeCompare(b.name));base=new Map(JSON.parse(JSON.stringify(c.players)).map(p=>[p.id,p]));S={...c,requests:S.requests};if(who==='coach'||who==='client')soft()},
-  requests(l){S.requests=clean({players:[],requests:l}).requests;if(who==='coach'||who==='client')soft()},
+  players(l,since,busy){const c=clean({players:l,since,busy});c.players.sort((a,b)=>a.name.localeCompare(b.name));base=new Map(JSON.parse(JSON.stringify(c.players)).map(p=>[p.id,p]));S={...c,requests:S.requests};if(who==='coach'||who==='client')soft();publish()},
+  requests(l){S.requests=clean({players:[],requests:l}).requests;if(who==='coach'||who==='client')soft();publish()},
+  open(d,main){const o=d||{};hours={...HOURS,on:d?!!o.on:main,from:isT(o.from)?o.from:HOURS.from,to:isT(o.to)?o.to:HOURS.to,first:isT(o.first)?o.first:HOURS.first,off:arr(o.off).filter(Number.isInteger),days:Object.fromEntries(Object.entries(o.days||{}).filter(([k])=>isD(k)).map(([k,v])=>[k,arr(v).filter(isT)]))};heard=d?true:who==='client'?false:'new';if(who==='coach'||who==='client')soft();if($('#book'))drawBook();publish()},
   signups(l){joins=l.filter(j=>str(j.email));if(who==='coach')soft()},
   prices(d,main){if(!d)shop=main?PRICES:{};else shop=Object.fromEntries(Object.keys(KINDS).map(k=>[k,{one:num(d[k]?.one,0,5000,0),pack:num(d[k]?.pack,0,5000,0),each:!!d[k]?.each}]));if(drawn)soft()},
   till(d){till=d?{venmo:str(d.venmo),zelle:str(d.zelle),name:str(d.name)}:{};if(who==='coach'||who==='client')soft()},

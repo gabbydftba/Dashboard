@@ -5,8 +5,9 @@
    players/{id}    one player, plus emails:[the Google addresses that may open it]
    requests/{id}   "can't make it" notes from a client
    site/prices     what lessons cost, public. site/pay: the coach's Venmo and Zelle, signed-in people only
+   site/open       hours and the times clients may book, signed-in people only. Never a name
    signups/{uid}   someone who signed in but isn't connected to a player yet
-   meta/app        {v: data version, since: first calendar sync}
+   meta/app        {v: data version, since: first calendar sync, busy: [{date,time,mins}] other events from the calendar sync, no titles}
    meta/p_{id}     {priv, sum}: the coach's private notes about a player and an unsent recap. A client can open players/{id}
                    but nothing in meta, so private things must live here and never in the player
    backups/{day}   daily copy, kept 30 days
@@ -70,6 +71,7 @@ const Cloud=(()=>{
     /* turned off or opened while the page is up */
     if(role==='coach'&&!head)watch(top('coaches',u.uid),d=>{if(!d.metadata?.fromCache&&!(d.exists()&&d.data().ok))again()});
     if(role==='coach'&&(meta.v||0)>V)return h.state('old');
+    watch(doc('site','open'),d=>h.open(d.exists()?d.data():null,!cid));
     watch(doc('site','pay'),d=>h.till(d.exists()?d.data():null));
     if(role==='coach')await coach();else client();
   }
@@ -89,8 +91,8 @@ const Cloud=(()=>{
   async function coach(){
     if(meta.v&&meta.v<V)await upgrade();
     if(!meta.v){meta={v:V,since:''};fs.setDoc(doc('meta','app'),meta).catch(say)}
-    let list=[],kept=false,up=false;const show=()=>h.players(list.map(full),meta.since||''),copyDay=()=>{if(!kept&&up&&live&&list.length){kept=true;daily()}};
-    watch(col('meta'),s=>{const m=notesOf(s),same=canon([...m])===canon([...priv]);priv=m;if(!s.metadata.fromCache)up=true;if(live&&!same)show();copyDay()});
+    let list=[],kept=false,up=false;const show=()=>h.players(list.map(full),meta.since||'',meta.busy||[]),copyDay=()=>{if(!kept&&up&&live&&list.length){kept=true;daily()}};
+    watch(col('meta'),s=>{const m=notesOf(s),app=s.docs.find(d=>d.id==='app')?.data(),same=canon([...m])===canon([...priv])&&(!app||canon(app.busy||[])===canon(meta.busy||[]));if(app)meta={...meta,busy:app.busy||[]};priv=m;if(!s.metadata.fromCache)up=true;if(live&&!same)show();copyDay()});
     players(col('players'),(l,first)=>{list=l;show();if(first)h.state('coach');copyDay()});
     requests(col('requests'));
     watch(col('signups'),s=>h.signups(s.docs.map(d=>({...d.data(),id:d.id}))));
@@ -171,7 +173,7 @@ const Cloud=(()=>{
     for(const id of drop)if(raw.has(id)&&!S.players.some(p=>p.id===id)){W.push(x=>x.delete(doc('players',id)));if(priv.has(id))W.push(x=>x.delete(doc('meta','p_'+id)))}
     for(const r of S.requests)if(!reqs.has(r.id)){const{id,...x}=r;W.push(w=>w.set(doc('requests',id),x))}
     for(const id of reqs.keys())if(!S.requests.some(r=>r.id===id))W.push(w=>w.delete(doc('requests',id)));
-    if((S.since||'')!==(meta.since||'')){meta={...meta,since:S.since};W.push(x=>x.set(doc('meta','app'),meta))}
+    if((S.since||'')!==(meta.since||'')||canon(S.busy||[])!==canon(meta.busy||[])){meta={...meta,since:S.since,busy:S.busy||[]};W.push(x=>x.set(doc('meta','app'),meta))}
     for(let i=0;i<W.length;i+=400){const b=fs.writeBatch(db);W.slice(i,i+400).forEach(f=>f(b));b.commit().catch(say)}
   }
   let leaving=false;
@@ -196,6 +198,7 @@ const Cloud=(()=>{
     practice:(id,d,yes)=>fs.updateDoc(doc('players',id),{practice:yes?fs.arrayUnion(d):fs.arrayRemove(d)}).catch(say),
     ask:r=>{const{id,...x}=r;return fs.setDoc(doc('requests',id),{...x,email:email()}).catch(say)},
     saveShop:(p,t,name)=>{if(cid&&name)fs.setDoc(doc('site','who'),{name}).catch(say);fs.setDoc(doc('site','prices'),p).catch(say);fs.setDoc(doc('site','pay'),t).catch(say)},
+    saveOpen:o=>fs.setDoc(doc('site','open'),o).catch(say),
     join:player=>fs.setDoc(doc('signups',user.uid),{email:email(),name:(user.displayName||'').slice(0,80),player:player.slice(0,80),date:day(0)}).catch(say),
     joined:id=>fs.deleteDoc(doc('signups',id)).catch(say)
   };
