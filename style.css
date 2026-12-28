@@ -162,3 +162,8 @@ body[data-theme=planner]{font-family:Outfit,system-ui,sans-serif;font-size:16px}
 @media(max-width:639px){[data-theme=planner] .page{padding-top:18px}[data-theme=y2k] .deco svg{height:40px}}
 @media(min-width:1000px){[data-theme=planner] h1{font-size:46px;white-space:nowrap}}
 @media(max-width:639px){#newlist{grid-column:1/-1}}
+
+/* the page stays closed until she signs in, see lock.js */
+.locked .page,.locked #dock{display:none}
+#lock{display:grid;gap:14px;justify-items:center;width:min(380px,calc(100vw - 40px));margin:18vh auto 0;padding:36px 24px;border-radius:28px;background:#fbf5ea;color:#171113;text-align:center}
+#lock h1{margin:0;font-size:44px;line-height:1.1;color:#171113;text-shadow:none}#lock p{margin:0}#lock button{min-height:48px;padding:0 22px;border:0;border-radius:24px;background:#171113;color:#fff;font:600 15px Montserrat,system-ui,sans-serif;cursor:pointer}

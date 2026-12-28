@@ -50,4 +50,4 @@ Real people sign in here with their Gmail. Their accounts and lesson history liv
 ## If something breaks
 - Site: `git revert` the bad commit and push. Data isn't affected.
 - Data: Players > Go back to an earlier day. It never deletes anyone and keeps logins connected.
-- Personal dashboard files at the repo root belong to a different project. Leave them alone.
+- Personal dashboard files at the repo root belong to a different project. Leave them alone. Its lock (`lock.js`) uses this site's `config.js` and the coach login, and keeps a copy of her lists in `meta/dash`.
