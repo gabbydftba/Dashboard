@@ -154,7 +154,7 @@ body.gallery .rows{gap:0;padding-bottom:clamp(30px,6vh,60px)}
 .card{border:0;background:none;padding:0;text-align:left;cursor:zoom-in;font:inherit;color:inherit}
 .card .tile{aspect-ratio:1;background:#f4f3f0;border-radius:14px;display:grid;place-items:center;overflow:hidden;
   transition:background .25s ease}
-.card img{width:52%;height:52%;object-fit:contain;transition:transform .35s ease;filter:drop-shadow(0 10px 14px rgba(0,0,0,.08))}
+.card img{width:78%;height:78%;object-fit:contain;transition:transform .35s ease;filter:drop-shadow(0 10px 14px rgba(0,0,0,.08))}
 .card:hover .tile,.card:focus-visible .tile{background:#eceae4}
 .card:hover img,.card:focus-visible img{transform:scale(1.06) rotate(-1.5deg)}
 .card:focus-visible{outline:2px solid #111;outline-offset:4px;border-radius:14px}
@@ -179,10 +179,3 @@ body.gallery .rows{gap:0;padding-bottom:clamp(30px,6vh,60px)}
 .add li{margin-bottom:10px}
 .big-btn{display:inline-block;background:#111;color:#fff;text-decoration:none;font-weight:700;padding:16px 26px;border-radius:99px;font-size:17px}
 .add .tip{margin-top:26px;color:#666;font-size:15px;line-height:1.55}
-
-/* floating designs on the studio page */
-.field{position:relative;margin:0 clamp(18px,4vw,48px) clamp(30px,6vh,60px)}
-.floaty{position:absolute;width:clamp(64px,9vw,120px);height:auto!important;animation:bob 7s ease-in-out infinite}
-.floaty img{width:100%;height:auto;filter:drop-shadow(0 12px 14px rgba(0,0,0,.10))}
-.floaty:hover,.floaty:focus-visible{transform:scale(1.25)!important;animation-play-state:paused;z-index:3}
-@media (prefers-reduced-motion:reduce){.floaty{animation:none}}

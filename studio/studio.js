@@ -61,9 +61,9 @@
   function buildScreen(list) {
     var host = document.getElementById('layers');
     [
-      { cls: 'l0', h: 0.22, gap: 0.06, secs: 70, top: -0.22 },
-      { cls: 'l1', h: 0.30, gap: 0.08, secs: 46, top: 0.18 },
-      { cls: 'l2', h: 0.40, gap: 0.12, secs: 30, top: 0.02 }
+      { cls: 'l0', h: 0.34, gap: 0.06, secs: 70, top: -0.22 },
+      { cls: 'l1', h: 0.48, gap: 0.08, secs: 46, top: 0.18 },
+      { cls: 'l2', h: 0.62, gap: 0.12, secs: 30, top: 0.02 }
     ].forEach(function (cfg, n) {
       var mine = list.filter(function (_, idx) { return idx % 3 === n; });
       var layer = document.createElement('div');
@@ -76,26 +76,7 @@
     });
   }
 
-  // studio: small designs floating around the top of the page
-  function buildField(list) {
-    var host = document.getElementById('field'); if (!host) return;
-    var n = Math.min(list.length, 14), cols = window.innerWidth < 700 ? 3 : 5, rows = Math.ceil(n / cols);
-    host.style.height = (rows * (window.innerWidth < 700 ? 120 : 160) + 40) + 'px';
-    list.slice(0, n).forEach(function (it, i) {
-      var b = piece(it, 0, i, null);
-      b.classList.add('floaty');
-      var c = i % cols, r = Math.floor(i / cols);
-      b.style.left = ((c + 0.15 + Math.random() * 0.4) / cols * 100) + '%';
-      b.style.top = ((r + 0.1 + Math.random() * 0.35) / rows * 100) + '%';
-      b.style.height = '';
-      b.style.animationDuration = (5 + Math.random() * 4).toFixed(1) + 's';
-      b.style.animationDelay = (-Math.random() * 6).toFixed(1) + 's';
-      host.appendChild(b);
-    });
-  }
-
   function buildGallery(list) {
-    buildField(list.filter(function (it) { return it.zoom; }).length >= 3 ? list.filter(function (it) { return it.zoom; }) : list);
     var host = document.getElementById('rows');
     var real = list.filter(function (it) { return it.zoom; });
     if (real.length >= 3) list = real; // in the studio, only her work once there's enough
@@ -124,7 +105,7 @@
       layer.className = 'layer';
       layer.style.animationDuration = (mine.length * 5) + 's';
       for (var copy = 0; copy < 2; copy++) mine.forEach(function (it, idx) { layer.appendChild(piece(it, copy, idx, null)); });
-      row.appendChild(layer); if (host) host.appendChild(row);
+      row.appendChild(layer); host.appendChild(row);
     }
   }
 
