@@ -73,10 +73,28 @@ function readLesson(s){
   const pm=(m[4]||'').match(/am|pm/i),start=readTime(m[3],pm&&pm[0]),end=m[4]?readTime(m[4]):'';
   return start&&rest.trim()?{name:rest.trim(),place,date,start,end,weekly:!!m[1]}:null;
 }
-const lessonsOn=day=>state.lessons.filter(x=>x.date===day||x.weekly&&x.date<day&&noon(x.date).getDay()===noon(day).getDay()).sort((a,b)=>a.start<b.start?-1:1);
+/* The Academy schedule. lock.js passes it in whenever it changes there, and a copy stays on this device so it opens fast.
+   The Academy is where lessons are kept: this page only shows them. linked is false until the first copy arrives. */
+const ACAD='gabby-p-academy',mins=t=>{const[h,m]=t.split(':');return h*60+ +m},isT=t=>/^\d\d:\d\d$/.test(t);
+let players=[],linked=false;
+function readPlayers(){try{const a=JSON.parse(localStorage.getItem(ACAD));if(Array.isArray(a)){players=a;linked=true}}catch(e){}}
+/* same rules as on() in academy/app.js */
+function academyOn(day){
+  const w=noon(day).getDay(),out=[],put=(p,x)=>{if(!isT(x.time))return;const e=mins(x.time)+(+x.mins||60);
+    out.push({name:p.name,place:x.court||'',date:day,start:x.time,end:e<1440?String(Math.floor(e/60)).padStart(2,'0')+':'+String(e%60).padStart(2,'0'):'',done:p.log.includes(day),academy:true})};
+  for(const p of players){
+    if(day>=(p.start||'')&&!p.skip.includes(day))for(const x of p.slots)if(+x.day===w&&day>=(x.from||''))put(p,x);
+    for(const x of p.extra)if(x.date===day)put(p,x);
+  }
+  return out;
+}
+/* a lesson also saved here at the same time is the same lesson */
+const lessonsOn=day=>{const a=academyOn(day);return[...a,...ownOn(day).filter(x=>!a.some(y=>y.start===x.start))].sort((x,y)=>x.start<y.start?-1:1)};
+const toAcademy=line=>{location.href='academy/#lessons='+encodeURIComponent('Lesson: '+line)};
+const ownOn=day=>state.lessons.filter(x=>x.date===day||x.weekly&&x.date<day&&noon(x.date).getDay()===noon(day).getDay()).sort((a,b)=>a.start<b.start?-1:1);
 const clock=s=>{const[h,m]=s.split(':');return (h%12||12)+(m==='00'?'':':'+m)+(h<12?' AM':' PM')};
 const dayName=d=>d===today()?'Today':d===stamp(plus(noon(today()),1))?'Tomorrow':noon(d).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'});
-const lessonLine=x=>el('div',{className:'lesson'},el('b',{textContent:clock(x.start)}),el('span',{},x.name,...(x.place?[el('small',{textContent:x.place})]:[])));
+const lessonLine=x=>el('div',{className:'lesson'},el('b',{textContent:clock(x.start)}),el('span',{},x.name,...([x.place,x.done?'Done':''].filter(Boolean).length?[el('small',{textContent:[x.place,x.done?'Done':''].filter(Boolean).join(', ')})]:[])));
 function addLessons(text){
   let n=0;const bad=[],rest=[];
   for(const line of text.split(/\n+/).map(s=>s.trim()).filter(Boolean)){
@@ -90,19 +108,19 @@ function addLessons(text){
 function openLessons(){
   openId='lessons';const inp=el('input',{type:'text',placeholder:'every Tuesday 5pm-6pm Hannah','aria-label':'Add a lesson'}),err=el('p',{role:'status'});
   const add=el('form',{className:'addrow'},inp,el('button',{className:'dark',textContent:'Add'}));
-  add.onsubmit=e=>{e.preventDefault();const l=readLesson(inp.value.trim());if(!l){err.textContent='Write it like: every Tuesday 5pm-6pm Hannah, or 1/6 4:30pm Hannah';return}state.lessons.push(l);save();openLessons()};
+  add.onsubmit=e=>{e.preventDefault();const l=readLesson(inp.value.trim());if(!l){err.textContent='Write it like: every Tuesday 5pm-6pm Hannah, or 1/6 4:30pm Hannah';return}if(linked)return toAcademy(inp.value.trim());state.lessons.push(l);save();openLessons()};
   const out=[];
   for(let i=0;i<28;i++){const d=stamp(plus(noon(today()),i)),a=lessonsOn(d);if(!a.length)continue;
     out.push(el('h3',{textContent:dayName(d)}),...a.map(x=>{const r=lessonLine(x);if(x.end)r.querySelector('b').textContent=clock(x.start)+' to '+clock(x.end);
-      r.append(el('button',{textContent:'Remove','aria-label':'Remove '+x.name,onclick:()=>{if(x.weekly&&!confirm('Remove '+x.name+' from every week?'))return;const old=state.lessons;state.lessons=old.filter(y=>y!==x);save();openLessons();toast('Removed',el('button',{textContent:'Undo',onclick:()=>{state.lessons=old;save();if(openId==='lessons')openLessons();else render();$('toast').hidden=true}}))}}));return r}))}
+      if(!x.academy)r.append(el('button',{textContent:'Remove','aria-label':'Remove '+x.name,onclick:()=>{if(x.weekly&&!confirm('Remove '+x.name+' from every week?'))return;const old=state.lessons;state.lessons=old.filter(y=>y!==x);save();openLessons();toast('Removed',el('button',{textContent:'Undo',onclick:()=>{state.lessons=old;save();if(openId==='lessons')openLessons();else render();$('toast').hidden=true}}))}}));return r}))}
   if(!out.length)out.push(el('p',{textContent:'No lessons in the next four weeks.'}));
-  show(el('div',{textContent:'Lessons'}),add,err,...out);
+  show(el('div',{textContent:'Lessons'}),add,err,...(linked?[el('p',{},'These come from your Academy schedule. ',el('a',{href:'academy/#schedule',textContent:'Change or cancel one there'}))]:[]),...out);
 }
 
 /* Sorting: rules, plus words learned whenever Gabby moves something */
 const RULES=[
- ['manifest',/^(i am|i'm|im|i will|i have|i attract|i deserve|i get to|my life is|universe|thank you)\b|manifest|affirm|abundan/i,5],
- ['captions',/caption|t-?shirt|tshirt|slogan|quote|^["“]/i,6],
+ ['manifest',/^(i am|i['’]m|im|i will|i['’]ll|i have|i attract|i deserve|i get to|i choose|i believe|i release|my life is|everything is|universe|thank you)\b|manifest|affirm|abundan/i,5],
+ ['captions',/caption|t-?shirt|tshirt|slogan/i,8],
  ['grocery',/grocer|soap|fruit|grape|apples?\b|orange|juic|milk|eggs?\b|bread|cheese|chicken|beef|salmon|fish|rice|pasta|cereal|yogurt|butter|sugar|flour|coffee|tea\b|water bottles|snack|chips|banana|berr(y|ies)|lemon|lime|avocado|lettuce|spinach|tomato|potato|onion|garlic|pepper|sauce|oil\b(?! change)|seasoning|detergent|bleach|paper towel|toilet paper|trash bags|sponge|dish|shampoo|toothpaste|frozen|ice cream/i,3],
  ['clothes',/clothes|outfit|dress(es)?\b|skirt|shirt|\btops?\b|\bbra\b|panties|jeans|pants|legging|shorts|jacket|coat|hoodie|sweater|sleeve|heels|shoes|sneaker|boots|purse|\bbag\b|jewel|earring|necklace|sequin|shimmer|mesh|lace\b|bodysuit|swimsuit|bikini|socks/i,4],
  ['clothes',/tj ?maxx|cotton on|old navy|\bzara\b|h&m|fashion nova|marshalls|\bross\b|thrift/i,4,/store/i],
@@ -113,21 +131,51 @@ const RULES=[
 ];
 const STOP=new Set('the and for with that this from have need want get buy some new more into your you are was will just'.split(' '));
 const words=t=>(t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[]).filter(w=>!STOP.has(w));
+/* What kind of thought is it? A clear to-do, movie or quote is decided here, everything else by the rules above. */
+const DO=/^(call|email|text|message|dm|post|send|schedule|reschedule|book|clean|wash|finish|submit|pick up|drop off|make|film|edit|record|write|read|study|work ?out|remind|remember|check|cancel|renew|apply|reply|respond|return|print|update|upload|download|fix|organi[sz]e|pack|mail|ask|meet|practice|plan|sign up|set up|find|research|prep|confirm|follow up|walk|feed|water the|charge|drive|visit|replace|start|create|design|teach|log|move|take|tell|look (up|into)|go to|get (my|the|gas|an? appointment)|pay (the|my|for|rent|bills?)|buy (movie |concert )?tickets)\b/i;
+const LEAD=/^(please |also |oh |and |ok(ay)? )*((i |we )?(really )?(need|have|want|got|gotta|should|must|will|am going|plan)( to)? |i['’]ll |(don['’]?t|do not) forget( to)? |remember to |remind me to |to-?do:? )/i;
+const WHEN=/\b(today|tonight|tomorrow|this (morning|afternoon|evening|week)|next week|(by|on|this|next) (mon|tues|wednes|thurs|fri|satur|sun)day|(mon|tues|wednes|thurs|fri|satur|sun)day|at \d{1,2}(:\d\d)?|\d{1,2}(:\d\d)? ?[ap]m|\d{1,2}\/\d{1,2}|deadline|due|appointment)\b/i;
+const FILM=/\b(movies?|documentar(y|ies)|rom-?com|sequel|trailer|netflix|hulu|disney ?\+|hbo|a24|season \d+|tv show|anime|film by|directed by|starring|imdb)\b/i;
+const NOTFILM=/\b(tickets?|popcorn|the (kids?|dog|cat|baby|house|stove|time|weather|video|tutorial|webinar|recording|match|game)|my |tutorial|webinar|lesson|youtube|class|poster|caption)\b/i;
+/* Titles people write with nothing around them. Titles that are also everyday words are left out. */
+const TITLES=new Set(`inception|interstellar|titanic|avatar|gladiator|the matrix|the godfather|pulp fiction|fight club|forrest gump|goodfellas|scarface|parasite|get out|nope|sinners|moonlight|la la land|whiplash|black swan|gone girl|shutter island|the notebook|pride and prejudice|pretty woman|clueless|mean girls|legally blonde|the devil wears prada|13 going on 30|10 things i hate about you|dirty dancing|grease|the breakfast club|breakfast at tiffany's|love and basketball|love jones|poetic justice|waiting to exhale|set it off|the best man|girls trip|bridesmaids|crazy rich asians|barbie|oppenheimer|dune|dune part two|poor things|past lives|anora|the substance|challengers|king richard|saltburn|wicked|hamilton|moana|frozen 2|coco|encanto|the lion king|finding nemo|finding dory|toy story|spirited away|howl's moving castle|princess mononoke|your name|akira|paprika|black panther|the dark knight|joker|the avengers|spider-man|star wars|jurassic park|jaws|the shining|hereditary|midsommar|the conjuring|psycho|vertigo|rear window|casablanca|amelie|amélie|in the mood for love|chungking express|lost in translation|the virgin suicides|marie antoinette|little women|lady bird|the grand budapest hotel|the royal tenenbaums|eternal sunshine of the spotless mind|requiem for a dream|donnie darko|american psycho|the silence of the lambs|blade runner|mulholland drive|the hunger games|twilight|harry potter|the lord of the rings|john wick|mad max fury road|everything everywhere all at once|one of them days|the truman show|good will hunting|the pursuit of happyness|the social network|the wolf of wall street|catch me if you can|django unchained|kill bill|inglourious basterds|the color purple|hidden figures|dreamgirls|euphoria|succession|bridgerton|stranger things|squid game|severance|the bear|the white lotus|white lotus|breaking bad|the sopranos|the wire|game of thrones|insecure|abbott elementary|sex and the city|gossip girl|gilmore girls|love island|emily in paris|the crown|black mirror|peaky blinders|ted lasso|fleabag|normal people`.split('|'));
+const plain=t=>t.toLowerCase().replace(/[’]/g,"'").replace(/[.!?,:"“”]/g,'').replace(/\s+/g,' ').trim();
+const movies=()=>list('movies')||state.lists.find(l=>/\b(movies?|films?|shows?|watch ?list|to watch)\b/i.test(l.name));
+const reflect=t=>/\b(life|love[ds]?|loving|heart|soul|dreams?|peace|energy|happiness|joy|grateful|blessed|universe|god|faith|believe|become|becoming|worthy|strong|brave|courage|growth|heal(ing)?|beauty|magic|never|always|everything|nothing|yourself|success|destiny|purpose|abundance)\b/i.test(t);
+function kindOf(text){
+  const bare=text.replace(LEAD,''),led=bare!==text,task=DO.test(bare),when=WHEN.test(text),t=plain(bare);
+  const w=bare.match(/^(?:re-?)?watch(?:ing)?\s+(.+)$/i),name=plain((w?w[1]:bare).replace(/\s*\((\d{4}|movie|film|show|series)\)\s*$/i,'').replace(/\s+(tonight|tomorrow|this weekend)\s*$/i,''));
+  if(/^(["“]).+["”]?(\s*[-–—~].+)?$/.test(text)&&!/caption|shirt|slogan/i.test(text))return TITLES.has(t)?'movies':'manifest';
+  if(/^(quote|manifest(ation|ing)?|affirmation)s?\b/i.test(text)||/\bquote\b/i.test(text)&&!task)return'manifest';
+  if(TITLES.has(name)||w&&!NOTFILM.test(w[1])||FILM.test(bare)&&!task&&!NOTFILM.test(bare)&&!/^go(ing)? /i.test(bare))return'movies';
+  if(task||/^to-?do\b/i.test(text))return'todo';
+  if(when&&(led||!/^(i am|i['’]m|i attract|i deserve|universe)\b/i.test(text)))return'todo';
+  /* "Said well. - Somebody" */
+  if(/\S\s+[-–—~]\s*\p{Lu}[\p{L}.'’]+(\s+\p{Lu}[\p{L}.'’]+){0,3}$/u.test(text)&&text.split(/\s+/).length>=6)return'manifest';
+  return'';
+}
 function sortThought(text){
   const m=text.match(/^([^:]{2,40}):\s*(\S[\s\S]*)$/);
-  if(m){const w=words(m[1]);const l=state.lists.find(l=>w.some(a=>words(l.name).some(b=>a===b||(a.length>3&&(b.startsWith(a)||a.startsWith(b))))));if(l)return{id:l.id,text:m[2]}}
-  const score={},head={},ws=words(text);
+  if(m){const w=words(m[1]);const l=state.lists.find(l=>w.some(a=>words(l.name).some(b=>a===b||(a.length>3&&(b.startsWith(a)||a.startsWith(b))))));if(l)return{id:l.id,text:m[2]};
+    if(/^(movies?|films?|shows?|watch)$/i.test(m[1].trim()))return{id:movies()?.id||'movies',text:m[2]};
+    if(/^(quotes?|affirmations?)$/i.test(m[1].trim())&&list('manifest'))return{id:'manifest',text:m[2]}}
+  const score={},head={},ws=words(text),k=kindOf(text),sure=k==='movies'?movies()?.id||'movies':k;
+  if(sure&&(k==='movies'||list(sure)))score[sure]=9;
   for(const[id,re,n,h]of RULES)if(list(id)&&re.test(text)){score[id]=(score[id]||0)+n;if(h)head[id]=h}
   for(const l of state.lists){
-    const nameW=words(l.name),itemW=new Set(l.items.flatMap(x=>words(x.t)));
-    for(const w of ws){if(nameW.includes(w))score[l.id]=(score[l.id]||0)+3;if(itemW.has(w))score[l.id]=(score[l.id]||0)+.8;if(state.learn[w]===l.id)score[l.id]=(score[l.id]||0)+5}
+    const nameW=words(l.name),itemW=new Set(l.items.flatMap(x=>words(x.t)));let got=0;
+    for(const w of ws){if(nameW.includes(w))score[l.id]=(score[l.id]||0)+3;if(itemW.has(w))got+=.8;if(state.learn[w]===l.id)score[l.id]=(score[l.id]||0)+5}
+    /* sharing a few words with a long list is only a hint */
+    if(got)score[l.id]=(score[l.id]||0)+Math.min(2.4,got);
   }
   const best=Object.entries(score).sort((a,b)=>b[1]-a[1])[0];
   let id=best&&best[1]>=1.5?best[0]:null;
-  if(!id)id=text.split(/\s+/).length>=8&&list('captions')?'captions':list('todo')?'todo':state.lists[0]&&state.lists[0].id;
-  return{id,text,head:head[id]};
+  if(!id)id=ws.length>=2&&text.split(/\s+/).length>=5&&reflect(text)&&list('manifest')?'manifest':list('todo')?'todo':state.lists[0]&&state.lists[0].id;
+  let out=text;if(id===(movies()?.id||'movies'))out=text.replace(LEAD,'').replace(/^(re-?)?watch(ing)?\s+(the (movie|film|show)\s+)?/i,'')||text;
+  return{id,text:out,head:head[id]};
 }
 function insert(id,t,head){
+  if(id==='movies'&&!list(id))state.lists.push({id,name:'Movies to watch',kind:'check',items:[]});
   const l=list(id),it={t,done:false,sub:false};
   if(l.kind==='post')l.items.unshift(it);
   else{const h=head?l.items.findIndex(x=>!x.sub&&head.test(x.t)):-1;
@@ -137,6 +185,7 @@ function insert(id,t,head){
 function block(l,i){let n=1;if(!l.items[i].sub)while(l.items[i+n]&&l.items[i+n].sub)n++;return n}
 function capture(raw){
   if(/^lessons?(:| update$)/im.test(raw)){
+    const one=raw.trim().match(/^lessons?:\s*(.+)$/i);if(linked&&one&&readLesson(one[1]))return toAcademy(one[1]);
     const a=addLessons(raw);save();render();
     if(a.rest.length)capture(a.rest.join('\n'));
     toast(a.bad.length?"Couldn't read: "+a.bad[0]+'. Try: Lesson: every Tuesday 5pm-6pm Hannah':a.n===1?'Lesson added':a.n+' lessons added');return;
@@ -184,7 +233,7 @@ function render(){
   const n=cols(),cards=[];
   const now=lessonsOn(today()),lb=el('div',{className:'body'});
   if(now.length)$('hello').textContent+='. '+(now.length===1?'1 lesson':now.length+' lessons')+' today.';
-  if(state.lessons.length){
+  if(linked||state.lessons.length){
     lb.append(el('h3',{textContent:'Today'}),...(now.length?now.map(lessonLine):[el('p',{className:'none',textContent:'No lessons today.'})]));
     let left=4;for(let i=1;i<28&&left>0;i++){const d=stamp(plus(noon(today()),i)),a=lessonsOn(d);if(a.length){lb.append(el('h3',{textContent:dayName(d)}),...a.map(lessonLine));left-=a.length}}
   }else lb.append(el('p',{className:'none',textContent:'Nothing here yet. Tap to add.'}));
@@ -379,5 +428,6 @@ function syncFromLink(){
   save();if($('dlg').open)$('dlg').close();render();toast(a.bad.length?a.n+' lessons synced, '+a.bad.length+" couldn't be read":a.n+' lessons synced from your calendar');
 }
 addEventListener('hashchange',syncFromLink);
+readPlayers();addEventListener('academy',()=>{readPlayers();if(!$('dlg').open)render();else if(openId==='lessons'&&!$('dlg').querySelector('input')?.value)openLessons()});
 {const q=new URLSearchParams(location.search).get('theme');if(q&&THEMES[q]){state.theme=q;save()}}
 applyTheme();motion();render();syncFromLink();load('posts');
