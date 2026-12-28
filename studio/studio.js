@@ -58,21 +58,22 @@
     return b;
   }
 
+  // home: small designs floating inside the computer screen
   function buildScreen(list) {
     var host = document.getElementById('layers');
-    [
-      { cls: 'l0', h: 0.34, gap: 0.06, secs: 70, top: -0.22 },
-      { cls: 'l1', h: 0.48, gap: 0.08, secs: 46, top: 0.18 },
-      { cls: 'l2', h: 0.62, gap: 0.12, secs: 30, top: 0.02 }
-    ].forEach(function (cfg, n) {
-      var mine = list.filter(function (_, idx) { return idx % 3 === n; });
-      var layer = document.createElement('div');
-      layer.className = 'layer ' + cfg.cls;
-      layer.style.animationDuration = cfg.secs + 's';
-      layer.style.top = (cfg.top * 100) + '%';
-      layer.style.height = '100%';
-      for (var copy = 0; copy < 2; copy++) mine.forEach(function (it, idx) { layer.appendChild(piece(it, copy, idx, cfg)); });
-      host.appendChild(layer);
+    var real = list.filter(function (it) { return it.zoom; });
+    if (real.length >= 3) list = real;
+    var n = Math.min(list.length, 12), cols = 4, rows = Math.ceil(n / cols);
+    list.slice(0, n).forEach(function (it, i) {
+      var b = piece(it, 0, i, null);
+      b.classList.add('drift');
+      var c = i % cols, r = Math.floor(i / cols);
+      b.style.left = ((c + 0.08 + Math.random() * 0.3) / cols * 100) + '%';
+      b.style.top = ((r + 0.08 + Math.random() * 0.3) / rows * 100) + '%';
+      b.style.height = '';
+      b.style.animationDuration = (5 + Math.random() * 4).toFixed(1) + 's';
+      b.style.animationDelay = (-Math.random() * 6).toFixed(1) + 's';
+      host.appendChild(b);
     });
   }
 

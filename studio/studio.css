@@ -138,7 +138,7 @@ body.gallery .close{background:#111;color:#fff;box-shadow:none}
 @media (prefers-reduced-motion:reduce){.row{overflow-x:auto}}
 
 /* intro title takes turns: Gabby Poux / Stoner's Club */
-.title.t1{animation:swapA 10s ease-in-out infinite}
+
 .title.t2{animation:swapB 10s ease-in-out infinite;opacity:0}
 @keyframes swapA{0%,42%{opacity:1;transform:none}50%,92%{opacity:0;transform:translateY(-6%)}100%{opacity:1;transform:none}}
 @keyframes swapB{0%,42%{opacity:0;transform:translateY(6%)}50%,92%{opacity:1;transform:none}100%{opacity:0;transform:translateY(6%)}}
@@ -179,3 +179,9 @@ body.gallery .rows{gap:0;padding-bottom:clamp(30px,6vh,60px)}
 .add li{margin-bottom:10px}
 .big-btn{display:inline-block;background:#111;color:#fff;text-decoration:none;font-weight:700;padding:16px 26px;border-radius:99px;font-size:17px}
 .add .tip{margin-top:26px;color:#666;font-size:15px;line-height:1.55}
+
+/* home: designs drift inside the screen, small */
+.drift{position:absolute;width:19%;height:auto!important;animation:bob 7s ease-in-out infinite;z-index:1}
+.drift img{width:100%;height:auto;max-height:none}
+.drift:hover,.drift:focus-visible{transform:scale(1.35)!important;animation-play-state:paused;z-index:6}
+@media (prefers-reduced-motion:reduce){.drift{animation:none}}
