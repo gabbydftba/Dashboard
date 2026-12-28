@@ -20,6 +20,7 @@ const lvl=p=>PLANS[p.track]||{name:'Level not set'};
 const str=(v,d='')=>typeof v==='string'?v.slice(0,2000):d, arr=v=>Array.isArray(v)?v:[], num=(v,a,b,d)=>Number.isFinite(+v)&&v!==''&&v!==null?Math.min(b,Math.max(a,+v)):d;
 const okId=v=>typeof v==='string'&&/^[A-Za-z0-9]{1,40}$/.test(v), mails=v=>[...new Set(arr(v).map(x=>str(x).trim().toLowerCase()).filter(x=>/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(x)))].slice(0,8);
 const isD=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v), isT=v=>typeof v==='string'&&/^\d\d:\d\d$/.test(v);
+const skill=x=>({s:num(x.s,-1,4,-1),from:num(x.from,0,5,0),to:num(x.to,0,5,0)}),lines=v=>arr(v).map(x=>str(x)).filter(Boolean);
 const kindOf=x=>KINDS[x.kind]?{kind:x.kind}:{};
 const spot=x=>({time:x.time,mins:num(x.mins,15,240,60),court:str(x.court),...kindOf(x)});
 /* "Evie and Laura" is two people, "Ana, Ben and Cy" is three */
@@ -37,7 +38,11 @@ function clean(o){
     skip:arr(p.skip).filter(isD),practice:arr(p.practice).filter(isD),work:arr(p.work).map(x=>str(x)).filter(Boolean),
     scores:(arr(p.scores).filter(x=>x&&isD(x.date)&&arr(x.v).length===5).map(x=>({date:x.date,v:x.v.map(n=>num(n,1,5,1))}))),
     goals:arr(p.goals).filter(x=>x&&str(x.t)).map(x=>({t:str(x.t),done:isD(x.done)?x.done:''})),
-    log:arr(p.log).filter(x=>x&&isD(x.date)).map(x=>({date:x.date,focus:num(x.focus,-1,4,0),note:str(x.note),...kindOf(x)})),
+    log:arr(p.log).filter(x=>x&&isD(x.date)).map(x=>({date:x.date,focus:num(x.focus,-1,4,0),note:str(x.note),...kindOf(x)})).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0),
+    /* priv and sum never go in the player's own record, because a client can open that. See cloud.js */
+    priv:arr(p.priv).filter(x=>x&&isD(x.date)&&(str(x.text)||x.to)).map(x=>({id:okId(x.id)?x.id:uid(),date:x.date,text:str(x.text),...skill(x),les:!!x.les,on:!!x.on,r:okId(x.r)?x.r:''})),sum:str(p.sum),
+    recaps:arr(p.recaps).filter(x=>x&&isD(x.date)).map(x=>({id:okId(x.id)?x.id:uid(),date:x.date,text:str(x.text),notes:arr(x.notes).filter(y=>y&&isD(y.date)).map(y=>({date:y.date,text:str(y.text),...skill(y)})),goals:lines(x.goals),next:lines(x.next),work:lines(x.work)})),
+    told:num(p.told,0,9999,isD(p.sent)?arr(p.log).filter(x=>x&&isD(x.date)&&x.date<=p.sent).length:0),
     sent:isD(p.sent)?p.sent:'',rate:rate(p.rate),
     updates:arr(p.updates).filter(x=>x&&isD(x.date)&&(str(x.msg)||x.to)).map(x=>({id:okId(x.id)?x.id:uid(),date:x.date,msg:str(x.msg),s:num(x.s,-1,4,-1),from:num(x.from,0,5,0),to:num(x.to,0,5,0)}))})),
   requests:arr(o.requests).filter(r=>r&&isD(r.date)).map(r=>({id:okId(r.id)?r.id:uid(),pid:str(r.pid),date:r.date,msg:str(r.msg),email:str(r.email)}))};
@@ -46,10 +51,10 @@ function samples(){
   const t=today(),dow=at(t).getDay();
   const players=SAMPLES.map((s,i)=>{
     const day=(dow+s.slot[0])%7,last=s.slot[0]?add(t,s.slot[0]-7):add(t,-7),log=[],practice=[];
-    for(let w=s.weeks-1;w>=0;w--)if((w*7+i*3)%5||!w)log.unshift({date:add(last,-7*w),focus:(w+i)%5,note:w?'':s.note});
+    for(let w=s.weeks-1;w>=0;w--)if((w*7+i*3)%5||!w)log.unshift({date:add(last,-7*w),focus:(w+i)%5,note:''});
     for(let d=0;d<s.weeks*7;d++)if(Math.abs(Math.sin((d+1)*12.9898+i*78.233)*43758.5453)%1<(i===3?.55:.32))practice.push(add(t,-d-1));
     return{id:'p'+(i+1),name:s.name,age:s.age,track:s.track,contact:s.contact,start:add(t,-7*s.weeks),total:s.total,used:s.used,slots:[{day,time:s.slot[1],mins:s.slot[2],court:s.slot[3]}],
-      scores:[{date:add(t,-7*s.weeks),v:s.from},{date:add(t,-6),v:s.to}],goals:s.goals.map(g=>({t:g[0],done:g[1]?add(t,-9):''})),work:s.work,log,practice,sent:add(t,-s.sent),rate:s.rate,updates:[{date:last,msg:s.update[0],s:s.update[1],from:s.to[s.update[1]]-1,to:s.to[s.update[1]]}]}});
+      scores:[{date:add(t,-7*s.weeks),v:s.from},{date:add(t,-6),v:s.to}],goals:s.goals.map(g=>({t:g[0],done:g[1]?add(t,-9):''})),work:s.work,log,practice,priv:[{date:last,text:s.note,les:true}],sent:add(t,-s.sent),rate:s.rate,updates:[{date:last,msg:s.update[0],s:s.update[1],from:s.to[s.update[1]]-1,to:s.to[s.update[1]]}]}});
   return clean({sample:true,players,requests:[{pid:'p4',date:add(t,2),msg:'Tournament that day. Could we do Saturday morning?'}]});
 }
 let S=null,canSave=true;
@@ -100,7 +105,9 @@ const packLine=p=>p.total?left(p)+' of '+p.total+' left':'No package';
 /* taught since the first sync but not logged, so the package hasn't counted it yet */
 function unlogged(){const o=[];if(!S.since)return o;for(let d=add(today(),-1),n=0;d>=S.since&&n<90;d=add(d,-1),n++)o.push(...on(d).filter(x=>!logged(x)&&!x.p.skip.includes(d)));return o}
 const active=p=>next(p,1).length>0||p.log.some(l=>gap(l.date,today())<=45);
-const due=p=>active(p)&&gap(p.sent||p.start,today())>=30;
+/* a recap is ready after this many lessons since the last one */
+const EVERY=4,since=p=>Math.max(0,p.log.length-p.told),fresh=p=>p.priv.filter(x=>!x.r),due=p=>active(p)&&since(p)>=EVERY;
+const sinceLine=p=>plural(since(p),'lesson')+(p.sent?' since the last recap':', no recap yet')+(fresh(p).length?', '+plural(fresh(p).length,'note')+' saved':'');
 const streak=p=>{const d=new Set([...p.practice,...p.log.map(l=>l.date)]);let n=0,c=today();if(!d.has(c))c=add(c,-1);while(d.has(c)){n++;c=add(c,-1)}return n};
 
 /* ---------- pieces ---------- */
@@ -144,8 +151,9 @@ function heat(p){
 const scores=p=>SEGMENTS.map((s,i)=>{const v=now(p)[i],d=v-p.scores[0].v[i];return`<div class="score" style="--c:${s.color}"><span>${s.name}</span><span class="b"><i style="width:${v*20}%"></i></span><em>${d?`<small${d<0?' style="color:#f85149"':''}>${d>0?'+':''}${d}</small>`:''}${v}/5</em></div>`}).join('');
 const skills=(p,b='')=>!p.scores.length?box('Skill scores',empty('Not scored yet.'),b):box('Skill scores',`<div class="pad">${radar(p)}<div style="margin-top:8px">${scores(p)}</div>${p.scores.length>1?`<div class="key"><span>Dashed line and + show change since ${nice(p.scores[0].date)}</span></div>`:''}</div>`,b);
 const task=w=>{const x=[...DRILLS,...LINKS].find(y=>w==='USTA: '+y.t);return x?`<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a> <small>on usta.com</small>`:esc(w)};
-const lesson=(l,who)=>`<div class="log"><b>${nice(l.date,{month:'short',day:'numeric',year:'numeric'})}</b> ${who||''}${SEGMENTS[l.focus]?tag(SEGMENTS[l.focus].name,SEGMENTS[l.focus].color):''}${l.note?`<div>${esc(l.note)}</div>`:''}</div>`;
-const history=p=>box('Lesson history'+(p.log.length?`<span class="n">${p.log.length}</span>`:''),p.log.length?`<div class="pad">${p.log.slice(0,8).map(l=>lesson(l)).join('')}${p.log.length>8?`<details class="more"><summary>Show all ${p.log.length}</summary>${p.log.slice(8).map(l=>lesson(l)).join('')}</details>`:''}</div>`:empty('Lessons show up here after you log them.'));
+/* p is passed on the coach's own pages only, and adds the private notes */
+const lesson=(l,who,p)=>`<div class="log"><b>${nice(l.date,{month:'short',day:'numeric',year:'numeric'})}</b> ${who||''}${SEGMENTS[l.focus]?tag(SEGMENTS[l.focus].name,SEGMENTS[l.focus].color):''}${l.note?`<div>${esc(l.note)}${p?`<small class="eye">${esc(first(p))} can see this</small>`:''}</div>`:''}${p?p.priv.filter(x=>x.les&&x.date===l.date&&x.text).map(x=>`<div>${esc(x.text)}<small class="eye">${x.r?'Sent in a recap':'Only you see this'}</small></div>`).join(''):''}</div>`;
+const history=(p,mine)=>box('Lesson history'+(p.log.length?`<span class="n">${p.log.length}</span>`:''),p.log.length?`<div class="pad">${p.log.slice(0,8).map(l=>lesson(l,'',mine&&p)).join('')}${p.log.length>8?`<details class="more"><summary>Show all ${p.log.length}</summary>${p.log.slice(8).map(l=>lesson(l,'',mine&&p)).join('')}</details>`:''}</div>`:empty('Lessons show up here after you log them.'),mine&&p.log.some(l=>l.note)?`<button data-a="hidenotes" data-id="${p.id}">Hide old notes</button>`:'');
 const sample=()=>S.sample?`<div class="sample"><span>These are sample players, so click anything.</span><button data-a="sync">Sync my calendar</button><button data-a="fresh">Start empty</button></div>`:'';
 
 /* ---------- pages ---------- */
@@ -187,8 +195,8 @@ function overview(){
   <nav class="tiles" aria-label="At a glance"><a href="#schedule"><b>${wk}</b><small>Next 7 days</small></a><a href="#players"><b>${S.players.length}</b><small>Players</small></a><a href="#past"><b>${S.players.reduce((n,p)=>n+p.log.length,0)}</b><small>Lessons given</small></a></nav>
   </div><div class="stackd">
   ${oldBox()}${who==='coach'&&!canPay()?'<div class="sample" style="margin:0"><span>Add your Venmo or Zelle so clients get a button that opens it.</span><button data-a="shop">Set it up</button></div>':''}
+  ${fold('Ready for a recap',du.map(p=>`<div class="row"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><small>${sinceLine(p)}</small></div><a class="btn" href="#recap-${p.id}">Recap</a></div>`))}
   ${packages()}
-  ${fold('Progress report due',du.map(p=>`<div class="row"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><small>${p.sent?'Last sent '+nice(p.sent):'None sent yet'}</small></div><button data-a="report" data-id="${p.id}">Write it</button></div>`))}
   ${fold('No package yet',nop.map(p=>`<div class="row"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><small>${next(p,1)[0]?'Next: '+dayOf(next(p,1)[0].date):'Nothing scheduled'}</small></div><button data-a="pack" data-id="${p.id}">Add one</button></div>`))}
   </div></div></div>`;
 }
@@ -212,7 +220,7 @@ const players=()=>`<div class="wrap">${sample()}<div class="head"><h1>Players</h
 const plain=e=>{const[a,b]=e.toLowerCase().split('@');return/^(gmail|googlemail)\.com$/.test(b)?a.split('+')[0].replace(/\./g,'')+'@gmail.com':a+'@'+b};
 const guess=j=>S.players.find(p=>p.emails.some(e=>plain(e)===plain(j.email)))||match(j.player)||match(j.name);
 const names=()=>S.players.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>[p.id,p.name]);
-const joinBox=()=>joins.length?`<div style="margin-bottom:16px">${box('New sign-ups<span class="n">'+joins.length+'</span>',joins.map(j=>{const g=guess(j);return`<div class="join"><div><b>${esc(j.player||j.name)}</b><small>${esc(j.name)}, ${esc(j.email)}</small></div><select id="j-${esc(j.id)}" aria-label="Player for ${esc(j.email)}">${opt([['','Choose a player'],...names(),['new','Add as a new player']],g?g.id:'')}</select><div class="end"><button class="quiet" data-a="nojoin" data-id="${esc(j.id)}">Dismiss</button><button class="go" data-a="connect" data-id="${esc(j.id)}">Connect</button></div></div>`}).join('')+'<p class="empty">Connect only people you know. They will see that player\'s schedule, notes and progress.</p>')}</div>`:'';
+const joinBox=()=>joins.length?`<div style="margin-bottom:16px">${box('New sign-ups<span class="n">'+joins.length+'</span>',joins.map(j=>{const g=guess(j);return`<div class="join"><div><b>${esc(j.player||j.name)}</b><small>${esc(j.name)}, ${esc(j.email)}</small></div><select id="j-${esc(j.id)}" aria-label="Player for ${esc(j.email)}">${opt([['','Choose a player'],...names(),['new','Add as a new player']],g?g.id:'')}</select><div class="end"><button class="quiet" data-a="nojoin" data-id="${esc(j.id)}">Dismiss</button><button class="go" data-a="connect" data-id="${esc(j.id)}">Connect</button></div></div>`}).join('')+'<p class="empty">Connect only people you know. They will see that player\'s schedule, recaps and progress.</p>')}</div>`:'';
 /* ---------- other coaches (head coach only) ---------- */
 const waiting=()=>coaches.filter(c=>!c.ok&&!c.off);
 const coachBox=()=>waiting().length?`<div style="margin-bottom:16px">${box('New coaches<span class="n">'+waiting().length+'</span>',waiting().map(c=>`<div class="ask2"><div><b>${esc(c.name)}</b> wants a coach account<p class="dim">${esc(c.email)}. They get their own clients and can't see yours.</p></div><div class="pair"><button data-a="coachno" data-id="${esc(c.id)}">No</button><button class="go" data-a="coachok" data-id="${esc(c.id)}">Approve</button></div></div>`).join(''))}</div>`:'';
@@ -265,26 +273,65 @@ function bringIn(){
 const lost=()=>old&&Cloud.head()&&!mem('academy-moved')?old.players.filter(p=>!match(p.name)):[];
 const oldBox=()=>(l=>l.length?`<div class="sample"><span>This device still has ${l.length===1?'1 player':l.length+' players'} from before you had a login: ${esc(l.slice(0,3).map(p=>p.name).join(', '))}${l.length>3?' and more':''}.</span><button data-a="addold">Add to my account</button><button class="quiet" data-a="skipold">Ignore</button></div>`:'')(lost());
 const loginBox=p=>who!=='coach'?'':box('Login',p.emails.length?p.emails.map(e=>`<div class="row"><div class="main">${esc(e)}<small>Can open ${esc(first(p))}'s page</small></div><button class="quiet" data-a="unlink" data-id="${p.id}" data-e="${esc(e)}">Remove</button></div>`).join(''):empty('Nobody is connected yet. Send an invite, or add their Gmail in Edit.'),`<button data-a="invite" data-id="${p.id}">Invite</button>`);
-const drafts={};let qp='';
+const drafts={};
 const news=(p,edit)=>p.updates.slice().reverse().slice(0,3).map(u=>`<div class="note"><div class="main">${u.msg?`<p>${esc(u.msg)}</p>`:''}<small>${nice(u.date)}${u.to?` · ${SEGMENTS[u.s].name} ${u.from&&u.from!==u.to?u.from+' to '+u.to:u.to}/5`:''}</small></div>${edit?`<button class="quiet" data-a="unup" data-id="${p.id}" data-u="${u.id}" aria-label="Delete this update">Delete</button>`:''}</div>`).join('');
-/* message plus an optional score, on the overview (with a player picker) and on each profile */
-function quick(p,pick){
-  if(!p)return'';const d=drafts[p.id]||(drafts[p.id]={msg:'',s:-1,to:0}),was=d.s>=0&&p.scores.length?now(p)[d.s]:0;
-  return box('Quick update',`<div class="pad quick">${pick?`<select id="qp" aria-label="Player">${S.players.slice().sort((a,b)=>active(b)-active(a)||a.name.localeCompare(b.name)).map(x=>`<option value="${x.id}" ${x===p?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:''}
-  <textarea id="qm" data-id="${p.id}" maxlength="400" rows="2" aria-label="Message for ${esc(first(p))}" placeholder="What went well, what is next">${esc(d.msg)}</textarea>
-  <div class="skills" role="group" aria-label="Skill to update">${SEGMENTS.map((s,i)=>`<button data-a="qs" data-id="${p.id}" data-n="${i}" aria-pressed="${d.s===i}" style="--c:${s.color}">${s.name}</button>`).join('')}</div>
-  ${d.s>=0?`<div class="five" role="group" aria-label="${SEGMENTS[d.s].name} score">${[1,2,3,4,5].map(n=>`<button data-a="qt" data-id="${p.id}" data-n="${n}" aria-pressed="${d.to===n}">${n}</button>`).join('')}<small>${was?'Now '+was+' of 5':'Not scored yet'}</small></div>`:''}
-  <div class="end"><button class="go" data-a="qsave" data-id="${p.id}">Save update</button>${navigator.share?`<button data-a="qsave" data-send="1" data-id="${p.id}">Save and text it</button>`:''}</div></div>${pick?'':news(p,true)}`);
+/* ---------- private notes, and the recap a client gets ----------
+   Notes are only for the coach. Ticked ones go in the next recap, and a client sees nothing until Send is tapped. */
+const mark5=x=>x.to?`${SEGMENTS[x.s].name} ${x.from&&x.from!==x.to?x.from+' to '+x.to:x.to}/5`:SEGMENTS[x.s]?.name||'';
+const nrow=(p,x)=>`<div class="note"><label class="main"><input type="checkbox" data-tick="${x.id}" data-id="${p.id}" ${x.on?'checked':''}><span>${x.text?esc(x.text):'Score only'}<small>${nice(x.date)}${mark5(x)?' · '+mark5(x):''}</small></span></label><button class="quiet" data-a="note" data-id="${p.id}" data-n="${x.id}" aria-label="Edit this note">Edit</button></div>`;
+const nlist=p=>fresh(p).slice().sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0).map(x=>nrow(p,x)).join('');
+function quick(p){
+  const d=drafts[p.id]||(drafts[p.id]={msg:'',s:-1,to:0}),was=d.s>=0&&p.scores.length?now(p)[d.s]:0,l=nlist(p),n=fresh(p).filter(x=>x.on).length,gone=p.priv.filter(x=>x.r).reverse();
+  return box('Your notes<span class="n">'+fresh(p).length+'</span>',`<div class="pad quick">
+  <textarea id="qm" data-id="${p.id}" maxlength="1500" rows="2" aria-label="Private note about ${esc(first(p))}" placeholder="Only you see this">${esc(d.msg)}</textarea>
+  <div class="skills" role="group" aria-label="Skill this is about">${SEGMENTS.map((s,i)=>`<button data-a="qs" data-id="${p.id}" data-n="${i}" aria-pressed="${d.s===i}" style="--c:${s.color}">${s.name}</button>`).join('')}</div>
+  ${d.s>=0?`<div class="five" role="group" aria-label="New ${SEGMENTS[d.s].name} score, if it changed">${[1,2,3,4,5].map(n=>`<button data-a="qt" data-id="${p.id}" data-n="${n}" aria-pressed="${d.to===n}">${n}</button>`).join('')}<small>${was?'Now '+was+' of 5':'Not scored yet'}</small></div>`:''}
+  <div class="end"><button class="go" data-a="qsave" data-id="${p.id}">Save note</button></div></div>
+  ${l?`<p class="split">Tick what goes in the next recap${n?', '+n+' ticked':''}</p>${l}`:''}
+  ${gone.length?`<details class="more rows"><summary>Already sent, ${gone.length}</summary>${gone.map(x=>`<div class="note"><div class="main"><p>${esc(x.text)||'Score only'}</p><small>${nice(x.date)}${mark5(x)?' · '+mark5(x):''}</small></div></div>`).join('')}</details>`:''}`)
+  +(p.recaps.length||p.updates.length?box('What '+esc(first(p))+' has from you',p.recaps.slice().reverse().map((r,i)=>`<details class="month old" ${i?'':'open'}><summary><b>Recap, ${nice(r.date)}</b></summary>${card(r)}<div class="end pad"><button class="quiet" data-a="unrecap" data-id="${p.id}" data-r="${r.id}">Take it back</button></div></details>`).join('')+news(p,true)):'');
+}
+/* one recap, as the client reads it */
+const card=r=>`<div class="recap">${r.text?`<p class="say">${esc(r.text)}</p>`:''}${r.notes.length?`<h3>Notes from your lessons</h3><ul>${r.notes.map(x=>`<li>${esc(x.text)||''}${mark5(x)?`<small>${mark5(x)}</small>`:''}</li>`).join('')}</ul>`:''}${[['Goals reached',r.goals],['Working on next',r.next],['Homework',r.work.map(w=>w.replace(/^USTA: /,''))]].map(([h,l])=>l.length?`<h3>${h}</h3><ul>${l.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'').join('')}</div>`;
+const ex={},extras=p=>{const reached=p.goals.filter(g=>g.done&&g.done>=(p.sent||add(today(),-31))).map(g=>g.t);return[['goals','Goals reached',reached],['next','Working on next',p.goals.filter(g=>!g.done).map(g=>g.t)],['work','Homework',p.work]].filter(x=>x[2].length)};
+/* lessons this recap covers: everything since the last one, or about a month the first time */
+const span=p=>{if(p.sent)return p.log.slice(0,since(p));const m=p.log.filter(l=>l.date>=add(today(),-31));return m.length>=EVERY?m:p.log.slice(0,EVERY)};
+function starter(p){
+  const L=span(p),kid=!!contact(p),from=L.length?L[L.length-1].date:'',pr=from?p.practice.filter(d=>d>=from).length:0,c=SEGMENTS.map((s,i)=>[s.name.toLowerCase(),L.filter(l=>l.focus===i).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]);
+  if(!L.length)return'';
+  return`${kid?first(p):'You'} had ${plural(L.length,'lesson')} since ${nice(from,{month:'long',day:'numeric'})}${pr?` and practiced on ${plural(pr,'day')}`:''}.`+(c.length?` We worked mostly on ${c.join(' and ')}.`:'');
+}
+const words2={};
+const recapText=p=>words2[p.id]??(p.sum||starter(p));
+function build(p){
+  const x=ex[p.id]||{},g=Object.fromEntries(extras(p).filter(e=>x[e[0]]!==false).map(e=>[e[0],e[2]]));
+  return{id:uid(),date:today(),text:recapText(p).trim(),notes:fresh(p).filter(n=>n.on).sort((a,b)=>a.date<b.date?-1:1).map(n=>({date:n.date,text:n.text,s:n.s,from:n.to&&p.scores.length?now(p)[n.s]:0,to:n.to})),goals:g.goals||[],next:g.next||[],work:g.work||[]};
+}
+function recap(p){
+  const l=nlist(p),x=ex[p.id]||{},e=extras(p);
+  return`<div class="wrap">${back(esc(first(p)),'player-'+p.id)}<div class="head"><div><h1>Recap for ${esc(first(p))}</h1><p class="dim">${sinceLine(p)}. ${esc(first(p))} sees nothing until you tap Send.</p></div></div>
+  <div class="cols"><div class="stackd">
+  ${box('1. Tick the notes to share',l||empty('No saved notes yet. You can still write a summary.'),l?`<button data-a="tickn" data-id="${p.id}">${fresh(p).every(n=>n.on)?'Untick all':'Tick all'}</button>`:'')}
+  ${box('2. Write the summary',`<div class="pad"><textarea class="mid" id="sum" data-id="${p.id}" maxlength="1900" aria-label="Summary for ${esc(first(p))}" placeholder="How the month went">${esc(recapText(p))}</textarea></div>`)}
+  ${e.length?box('Also include',e.map(([k,n,v])=>`<div class="note"><label class="main"><input type="checkbox" data-ex="${k}" data-id="${p.id}" ${x[k]===false?'':'checked'}><span>${n}<small>${esc(v.join(', ').replace(/USTA: /g,''))}</small></span></label></div>`).join('')):''}
+  </div><div class="stackd">${box('What '+esc(first(p))+' will see',`<div id="seen">${card(build(p))}</div>`)}</div></div>
+  <div class="stick"><a class="btn" href="#player-${p.id}">Finish later</a><button class="go" data-a="send" data-id="${p.id}">Send to ${esc(first(p))}</button></div></div>`;
+}
+/* the same recap as a text message */
+const asText=(p,r)=>[`${contact(p)?first(p)+"'s":'Your'} tennis recap from ${boss}`,r.text,r.notes.length&&'Notes:\n'+r.notes.map(x=>'- '+[x.text,x.to&&mark5(x)].filter(Boolean).join(' ')).join('\n'),r.goals.length&&'Goals reached:\n'+r.goals.map(x=>'- '+x).join('\n'),r.next.length&&'Working on next:\n'+r.next.map(x=>'- '+x).join('\n'),r.work.length&&'Homework:\n'+r.work.map(w=>{const x=DRILLS.find(y=>w==='USTA: '+y.t);return'- '+(x?x.t+': '+x.u:w)}).join('\n'),p.emails.length&&mine()].filter(Boolean).join('\n\n');
+function setScore(p,s,to){
+  if(p.scores.length&&now(p)[s]===to)return;const v=now(p).slice(),l=p.scores[p.scores.length-1];v[s]=to;
+  if(l&&l.date===today()&&p.scores.length>1)l.v=v;else p.scores.push({date:today(),v});
 }
 function player(p){
   const n=next(p,3),miss=unlogged().find(x=>x.p===p);
   return`<div class="wrap">${back('Players','players')}<div class="head who">${av(p)}<div><h1 class="named">${esc(p.name)} ${chips(p)}</h1><div>${track(p)} <small>${[KINDS[p.kind].name,p.age&&'Age '+p.age,contact(p)&&esc(contact(p))].filter(Boolean).join(' · ')}</small></div></div></div>
-  <div class="doing"><button class="go" data-a="log" data-id="${p.id}" data-d="${miss?miss.date:today()}">Log a lesson</button><button data-a="slot" data-id="${p.id}">Schedule</button><button data-a="report" data-id="${p.id}">Progress report</button><button data-a="edit" data-id="${p.id}">Edit</button></div>
+  <div class="doing"><button class="go" data-a="log" data-id="${p.id}" data-d="${miss?miss.date:today()}">Log a lesson</button><button data-a="slot" data-id="${p.id}">Schedule</button><a class="btn" href="#recap-${p.id}">Recap${since(p)>=EVERY?'<i class="dot" aria-label="ready"></i>':''}</a><button data-a="edit" data-id="${p.id}">Edit</button></div>
   <div class="cols"><div class="stackd">
   ${quick(p)}
   ${box('Lessons and practice',`<div class="pad">${heat(p)}</div>`)}
   ${box('Goals',`${p.goals.map((g,i)=>`<button class="check" data-a="goal" data-id="${p.id}" data-i="${i}" aria-pressed="${!!g.done}">${esc(g.t)}</button>`).join('')||empty('Set one goal to aim for this month.')}`,`<button data-a="goaladd" data-id="${p.id}">Add</button>`)}
-  ${history(p)}</div><div class="stackd">
+  ${history(p,true)}</div><div class="stackd">
   ${box('Package',p.total?`<div class="pad"><span class="big">${left(p)}</span> <span class="dim">of ${p.total} lessons left, 1 hour each</span>${pips(p)}${covers(p)?`<p class="dim" style="margin-top:10px">Covers lessons through ${nice(covers(p),{weekday:'short',month:'short',day:'numeric'})}</p>`:''}</div>`:empty('No package on file.'),`<button data-a="pack" data-id="${p.id}">${p.total?'Renew':'Add'}</button>`)}
   ${skills(p,`<button data-a="score" data-id="${p.id}">Update</button>`)}
   ${box('Coming up',n.length?n.map(x=>`<div class="row"><div class="main"><b>${dayOf(x.date)}, ${clock(x.time)}</b><small>${kindName({...x,p})} · ${dur(x.mins)}${x.court?' · '+esc(x.court):''}</small></div><button data-a="skip" data-id="${p.id}" data-d="${x.date}">Cancel</button></div>`).join(''):empty('Nothing scheduled.'),`<button data-a="slot" data-id="${p.id}">Add</button>`)}
@@ -307,7 +354,7 @@ function past(){
   return`<div class="wrap">${back('More','more')}<div class="head"><div><h1>All lessons</h1><p class="dim">${a.length?'Everything you have taught since '+nice(a[a.length-1].date,{month:'long',day:'numeric',year:'numeric'}):'Every lesson you log lands here.'}</p></div>
   <select id="hq" aria-label="Player" style="width:auto"><option value="">Everyone</option>${opt(names(),hq)}</select></div>
   <div class="stats three"><div><b>${a.length}</b><small>Lessons given</small></div><div><b>${(m.get(now)||[]).length}</b><small>This month</small></div><div><b>${new Set(a.map(l=>l.p.id)).size}</b><small>Players taught</small></div></div>
-  ${[...m].map(([k,l],i)=>`<details class="box month" ${i<2?'open':''}><summary><h2>${nice(k+'-01',{month:'long',year:'numeric'})}</h2><span class="n">${l.length}</span></summary><div class="pad">${l.map(x=>lesson(x,`<a href="#player-${x.p.id}">${esc(x.p.name)}</a> ${kind(x)==='private'?'':tag(kindName(x),'#9198a1')} `)).join('')}</div></details>`).join('')||`<section class="box">${empty('No lessons yet.')}</section>`}</div>`;
+  ${[...m].map(([k,l],i)=>`<details class="box month" ${i<2?'open':''}><summary><h2>${nice(k+'-01',{month:'long',year:'numeric'})}</h2><span class="n">${l.length}</span></summary><div class="pad">${l.map(x=>lesson(x,`<a href="#player-${x.p.id}">${esc(x.p.name)}</a> ${kind(x)==='private'?'':tag(kindName(x),'#9198a1')} `,x.p)).join('')}</div></details>`).join('')||`<section class="box">${empty('No lessons yet.')}</section>`}</div>`;
 }
 /* ---------- prices ---------- */
 function pricing(){
@@ -363,7 +410,7 @@ function me(p){
   return`<div class="wrap">${asBar(p)}
   <div class="head"><div><h1 class="named">Hi, ${esc(first(p))} ${chips(p)}</h1><div style="margin-top:6px">${track(p)}</div></div><button class="${did?'':'go'}" data-a="practice" data-id="${p.id}">${did?'Practiced today':'I practiced today'}</button></div>
   <div class="cols"><div class="stackd">
-  ${p.updates.length?box('From your coach',news(p)):''}
+  ${p.recaps.length||p.updates.length?box('From your coach',p.recaps.slice().reverse().map((r,i)=>`<details class="month old" ${i?'':'open'}><summary><b>Recap, ${nice(r.date)}</b></summary>${card(r)}</details>`).join('')+news(p)):''}
   ${box('Your lessons',n.length?`<div class="pad"><small>Next lesson</small><div style="font-size:26px;font-weight:600;line-height:1.2;margin:2px 0">${dayOf(x.date)}, ${clock(x.time)}</div><span class="dim">${dur(x.mins)}${x.court?' · '+esc(x.court):''}</span></div>${n.map(l=>`<div class="row"><div class="main">${nice(l.date,{weekday:'long',month:'short',day:'numeric'})}<small>${clock(l.time)}</small></div>${S.requests.some(r=>r.pid===p.id&&r.date===l.date)?tag('Request sent','#d29922'):`<button data-a="ask" data-id="${p.id}" data-d="${l.date}">Can't make it</button>`}</div>`).join('')}`:empty('Nothing scheduled yet.'))}
   ${box('Lessons left',`${p.total?`<div class="pad"><span class="big">${left(p)}</span> <span class="dim">of ${p.total}, 1 hour each</span>${pips(p)}</div>`:empty('No package on file.')}${who==='client'&&canPay()?`<div class="pad" style="padding-top:0">${payLinks()}</div>`:''}`)}
   ${box(st?`${st}-day streak`:'Lessons and practice',`<div class="pad">${heat(p)}</div>`)}
@@ -396,12 +443,12 @@ function render(){
   else if(r==='training')h=training();
   else if(r==='pricing')h=pricing();
   else if(r.startsWith('me')){role='me';const p=P(pid)||S.players[0];h=p?me(p):`<div class="wrap">${empty(who==='client'?'Nothing here yet.':'Add a player in the coach dashboard first.')}</div>`}
-  else{role='coach';h=r==='players'?players():r==='schedule'?schedule():r==='past'?past():r==='more'?more():r==='plans'?plans():r==='drills'?drills():r==='add'?bring():r==='coaches'&&Cloud.head()?coachList():r.startsWith('player-')&&P(pid)?player(P(pid)):(r='overview',overview())}
+  else{role='coach';h=r==='players'?players():r==='schedule'?schedule():r==='past'?past():r==='more'?more():r==='plans'?plans():r==='drills'?drills():r==='add'?bring():r==='coaches'&&Cloud.head()?coachList():r.startsWith('player-')&&P(pid)?player(P(pid)):r.startsWith('recap-')&&P(pid)?recap(P(pid)):(r='overview',overview())}
   $('#app').innerHTML=h+(['coach','client','new','asked'].includes(who)&&['overview','more','me'].includes(r)?`<footer class="foot"><small>Signed in as ${who==='coach'?esc(boss)+(Cloud.head()?', head coach':', coach'):esc(Cloud.email())}</small><button class="quiet" data-a="out">Sign out</button></footer>`:'');
   if($('#show'))slideshow($('#show'));
   const C=['coach','local'].includes(who)&&(who==='coach'||role==='coach'||role==='me'),M=who==='client'||guest;
   const T=C?[['overview','Home','home'],['players','Players','players'],['+','Add','add'],['schedule','Schedule','schedule'],['more','More','more']]:M?[['me','Home','home'],['pricing','Pay','prices'],['training','Training','ball']]:[['home','Home','home'],['pricing','Prices','prices'],['training','Training','ball'],Cloud.on?['signin','Sign in','signin']:['overview','Coach','signin']];
-  const cur=C?(r.startsWith('player')?'players':['overview','schedule'].includes(r)?r:'more'):r.startsWith('me')?'me':r==='front'?'home':r;
+  const cur=C?(/^(player|recap)/.test(r)?'players':['overview','schedule'].includes(r)?r:'more'):r.startsWith('me')?'me':r==='front'?'home':r;
   const nav=T.map(([k,n,i])=>k==='+'?`<button class="plus" data-a="plus">${ico(i)}<span>${n}</span></button>`:k==='signin'&&who==='out'?`<button data-a="signin" ${cur===k?'aria-current="page"':''}>${ico(i)}<span>${n}</span></button>`:`<a href="#${k}" ${cur===k?'aria-current="page"':''}>${ico(i)}<span>${n}</span></a>`).join('');
   $('#top').innerHTML=`<div class="bar"><a class="brand" href="#${T[0][0]}"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#d9f04a"/><path d="M6 5c6 5 6 17 0 22M26 5c-6 5-6 17 0 22" fill="none" stroke="#0d1117" stroke-width="2.200"/></svg>${esc(ACADEMY)}</a><nav class="tabs" aria-label="Main">${nav}</nav></div>`;
   $('#dock').innerHTML=nav;
@@ -425,20 +472,6 @@ const opt=(a,v)=>a.map(([k,n])=>`<option value="${esc(k)}" ${String(k)===String(
 const mine=()=>location.href.split('#')[0]+(Cloud.cid()?'#with-'+Cloud.cid():'#me');
 const F=(l,h)=>`<label>${l}${h}</label>`;
 
-function reportText(p,m){
-  const from=add(today(),m===1?-30:-91),b=[...p.scores].reverse().find(s=>s.date<=from)||p.scores[0]||{v:now(p)},v=now(p),L=p.log.filter(l=>l.date>=from),pr=p.practice.filter(d=>d>=from).length;
-  const done=p.goals.filter(g=>g.done&&g.done>=from),open=p.goals.filter(g=>!g.done),note=L.find(l=>l.note),said=p.updates.filter(u=>u.msg&&u.date>=from).slice(-3);
-  const kid=!!contact(p),to=kid?contact(p).replace(/\s*\(.*\)/,''):first(p),n=x=>x+(x===1?'':'s');
-  return[`Hi ${to}, here's ${kid?first(p)+"'s":'your'} ${m===1?'1-month':'3-month'} tennis update.`,
-  `Lessons completed: ${L.length}\nHome practice: ${pr} ${pr===1?'day':'days'}`,
-  p.scores.length&&'Progress (out of 5):\n'+SEGMENTS.map((s,i)=>`- ${s.name}: ${v[i]===b.v[i]?v[i]+' (steady)':b.v[i]+' to '+v[i]}`).join('\n'),
-  done.length&&'Goals reached:\n'+done.map(g=>'- '+g.t).join('\n'),
-  open.length&&'Working on next:\n'+open.map(g=>'- '+g.t).join('\n'),
-  said.length&&'Notes from your coach:\n'+said.map(u=>'- '+u.msg).join('\n'),
-  !said.length&&note&&'From the last lesson notes: '+note.note,
-  p.work.length&&'Homework:\n'+p.work.map(w=>{const x=DRILLS.find(y=>w==='USTA: '+y.t);return'- '+(x?x.t+': '+x.u:w)}).join('\n'),
-  p.total&&`Lessons left in the package: ${left(p)} of ${p.total}`].filter(Boolean).join('\n\n');
-}
 /* ---------- calendar sync ----------
    Lines pasted in, or sent by an iPhone Shortcut that opens this page with #lessons=<lines>. The part after # never leaves the browser.
    Lessons update                                   replaces the upcoming schedule instead of adding to it
@@ -505,7 +538,7 @@ let pk='',pdo='';
 const picks=()=>{const hot=new Map();for(const x of [...unlogged(),...on(today()).filter(x=>!logged(x))])hot.set(x.p.id,x);
   return S.players.filter(p=>p.name.toLowerCase().includes(pk.toLowerCase())).sort((a,b)=>hot.has(b.id)-hot.has(a.id)||active(b)-active(a)||a.name.localeCompare(b.name)).map(p=>{const h=hot.get(p.id);return act(esc(p.name),h?dayOf(h.date)+', '+clock(h.time):packLine(p),`type="button" data-a="picked" data-id="${p.id}" data-d="${h?h.date:today()}"`)}).join('')||empty('No player matches that.')};
 const A={
-  plus(){form('What do you want to do?','<div class="list">'+act('Log a lesson','You taught it, now save it','type="button" data-a="pick" data-do="log"')+act('Send a player an update','A quick message or a new score','type="button" data-a="pick" data-do="update"')+act('Schedule a lesson','Once or every week','type="button" data-a="slot"')+act('Add a new player','Name, level and package','type="button" data-a="edit"')+`<a class="row big" href="#add"><div class="main"><b>Add clients from a file</b><small>Spreadsheet or calendar</small></div></a>`+'</div>')},
+  plus(){form('What do you want to do?','<div class="list">'+act('Log a lesson','You taught it, now save it','type="button" data-a="pick" data-do="log"')+act('Add a private note','Only you see it until you send a recap','type="button" data-a="pick" data-do="update"')+act('Schedule a lesson','Once or every week','type="button" data-a="slot"')+act('Add a new player','Name, level and package','type="button" data-a="edit"')+`<a class="row big" href="#add"><div class="main"><b>Add clients from a file</b><small>Spreadsheet or calendar</small></div></a>`+'</div>')},
   pick(d){if(!S.players.length)return toast('Add a player first.');pdo=d.do;pk='';form(d.do==='log'?'Who did you teach?':'Who is it for?',(S.players.length>8?'<input id="pk" type="search" placeholder="Find a name" aria-label="Find a name">':'')+`<div class="list" id="picks">${picks()}</div>`)},
   picked(d){if(pdo==='log')return A.log(d);location.hash='player-'+d.id;setTimeout(()=>{const m=$('#qm');if(m){m.scrollIntoView({block:'center'});m.focus()}},80)},
   sync(){form('Sync calendar',F('Paste your lesson list',`<textarea class="tall" name="t" required placeholder="Lessons update&#10;Lesson: every Tuesday 5pm-6pm Sam from 1/5/2027&#10;Package: Sam, 1 of 5 used"></textarea>`)+'<small>Names are matched to your players. Scores, goals and notes stay as they are.</small>','Sync',f=>sync(f.t))},
@@ -546,14 +579,8 @@ const A={
   fresh(){if(confirm('Remove the sample players and start with an empty academy?')){mark();S={sample:false,players:[],requests:[]};save('Ready for your players')}},
   qs(d){const x=drafts[d.id],n=+d.n,p=P(d.id);x.s=x.s===n?-1:n;x.to=x.s>=0&&p.scores.length?now(p)[n]:0;render()},
   qt(d){drafts[d.id].to=+d.n;render()},
-  qsave(d){const p=P(d.id),x=drafts[d.id],msg=x.msg.trim(),scored=x.s>=0&&x.to>0;if(!msg&&!scored)return toast('Type a message or pick a skill first.');
-    mark();const from=scored&&p.scores.length?now(p)[x.s]:0,moved=scored&&from!==x.to;
-    if(moved&&p.scores.length){const v=now(p).slice();v[x.s]=x.to;const l=p.scores[p.scores.length-1];if(l.date===today()&&p.scores.length>1)l.v=v;else p.scores.push({date:today(),v})}
-    else if(moved){const v=[1,1,1,1,1];v[x.s]=x.to;p.scores.push({date:today(),v})}
-    p.updates.push({id:uid(),date:today(),msg,s:scored?x.s:-1,from,to:scored?x.to:0});delete drafts[d.id];qp=p.id;
-    const line=scored?SEGMENTS[x.s].name+': '+(moved&&from?from+' to '+x.to:x.to)+' out of 5':'';
-    if(d.send)navigator.share({text:[msg,line].filter(Boolean).join('\n')}).catch(()=>{});
-    save('Update saved for '+first(p))},
+  qsave(d){const p=P(d.id),x=drafts[d.id],text=x.msg.trim(),to=x.s>=0&&x.to>0&&!(p.scores.length&&now(p)[x.s]===x.to)?x.to:0;if(!text&&!to)return toast('Type a note or pick a new score first.');
+    mark();p.priv.push({id:uid(),date:today(),text,s:x.s,from:to&&p.scores.length?now(p)[x.s]:0,to,les:false,on:false,r:''});delete drafts[d.id];save('Note saved. Only you can see it.')},
   unup(d){mark();const p=P(d.id);p.updates=p.updates.filter(u=>u.id!==d.u);save('Update deleted')},
   dseg(d){ds=+d.n;render()},dall(d){dl=d.k;ds=-1;dq='';location.hash='drills'},
   assign(d){if(!S.players.length)return toast('Add a player first.');form('Assign '+d.t,F('Player',`<select name="p">${opt(S.players.slice().sort((a,b)=>active(b)-active(a)||a.name.localeCompare(b.name)).map(p=>[p.id,p.name]))}</select>`)+'<small>It goes in their homework with a link to the drill.</small>','Add to homework',f=>{const p=P(f.p),w='USTA: '+d.t;if(p.work.includes(w))return toast(first(p)+' already has that one.');mark();p.work.push(w);save('Added to homework for '+first(p))})},
@@ -563,7 +590,7 @@ const A={
       if(p)Object.assign(P(p.id),v);else{const n=clean({players:[{id:uid(),...v}]}).players[0];S.players.push(n);location.hash='player-'+n.id}
       save(p?'Saved':'Player added')})},
   remove(d){const p=P(d.id);if(!confirm('Remove '+p.name+' and all their history?'))return;mark();S.players=S.players.filter(x=>x!==p);S.requests=S.requests.filter(r=>r.pid!==p.id);$('#dlg').close();location.hash='players';save('Player removed',0,[p.id])},
-  log(d){const p=P(d.id),x=on(d.d,p)[0]||{mins:60,kind:p.kind},take=p.total?Math.max(1,Math.floor(x.mins/60)):0;form('Log lesson for '+first(p),`<div class="two">${F('Date',`<input name="date" type="date" required max="${today()}" value="${d.d}">`)}${F('Main focus',`<select name="focus">${opt(SEGMENTS.map((s,i)=>[i,s.name]),0)}</select>`)}</div>`+F('Notes',`<textarea name="note" maxlength="1500" placeholder="What clicked, what to work on next"></textarea>`)+``+`<div class="two">${F('Lesson type',`<select name="k">${opt(Object.entries(KINDS).map(([k,v])=>[k,v.name]),kind({...x,p}))}</select>`)}${F('Take from package',`<select name="u">${opt([[0,'None'],[1,'1 hour'],[2,'2 hours'],[3,'3 hours']],take)}</select>`)}</div>`+`<small>${first(p)?esc(first(p)):''} can read these notes. ${p.total?left(p)+' package lessons left now.':'No package on file.'}</small>`,'Save lesson',f=>{mark();const q=P(p.id);q.log.push({date:f.date,focus:+f.focus,note:f.note.trim(),kind:f.k});q.log.sort((a,b)=>a.date<b.date?1:-1);q.used+=+f.u;save('Lesson logged'+(q.total?'. '+left(q)+' left.':''))})},
+  log(d){const p=P(d.id),x=on(d.d,p)[0]||{mins:60,kind:p.kind},take=p.total?Math.max(1,Math.floor(x.mins/60)):0;form('Log lesson for '+first(p),`<div class="two">${F('Date',`<input name="date" type="date" required max="${today()}" value="${d.d}">`)}${F('Main focus',`<select name="focus">${opt(SEGMENTS.map((s,i)=>[i,s.name]),0)}</select>`)}</div>`+F('Notes',`<textarea name="note" maxlength="1500" placeholder="What clicked, what to work on next"></textarea>`)+`<div class="two">${F('Lesson type',`<select name="k">${opt(Object.entries(KINDS).map(([k,v])=>[k,v.name]),kind({...x,p}))}</select>`)}${F('Take from package',`<select name="u">${opt([[0,'None'],[1,'1 hour'],[2,'2 hours'],[3,'3 hours']],take)}</select>`)}</div>`+`<small>Only you see these notes until you send a recap. ${p.total?left(p)+' package lessons left now.':'No package on file.'}</small>`,'Save lesson',f=>{mark();const q=P(p.id);q.log.push({date:f.date,focus:+f.focus,note:'',kind:f.k});if(f.note.trim())q.priv.push({id:uid(),date:f.date,text:f.note.trim(),s:+f.focus,from:0,to:0,les:true,on:false,r:''});q.log.sort((a,b)=>a.date<b.date?1:-1);q.used+=+f.u;save('Lesson logged'+(q.total?'. '+left(q)+' left.':''));const z=P(p.id);if(since(z)>=EVERY)form('Time for a recap?',`<p>Lesson logged. That's ${sinceLine(z)} for ${esc(first(z))}.</p><p class="dim">You choose what they see. Nothing goes out until you tap Send.</p>`,'Make the recap',()=>{$('#toast').hidden=true;location.hash='recap-'+z.id})})},
   pack(d){const p=P(d.id);form((p.total?'Renew':'Add')+' package for '+first(p),F('Lessons to add',`<input name="n" type="number" min="1" max="200" required value="${PACK}">`)+`<small>Each lesson is 1 hour.${left(p)?' The '+left(p)+' left over carry forward.':''}</small>`,'Save',f=>{mark();const q=P(p.id);q.total=left(q)+ +f.n;q.used=0;save('Package renewed')})},
   score(d){const p=P(d.id);form('Score '+first(p),SEGMENTS.map((s,i)=>`<label><span>${s.name}: <output>${now(p)[i]}</output> of 5</span><input type="range" name="s${i}" min="1" max="5" step="1" value="${now(p)[i]}"></label>`).join(''),'Save scores',f=>{mark();const q=P(p.id),v=SEGMENTS.map((_,i)=>+f['s'+i]),l=q.scores[q.scores.length-1];if(l&&l.date===today()&&q.scores.length>1)l.v=v;else q.scores.push({date:today(),v});save('Scores updated')})},
   goaladd(d){const p=P(d.id);form('Add a goal for '+first(p),F('Goal',`<input name="t" required maxlength="200" placeholder="Get 5 of 10 serves in">`),'Add goal',f=>{if(!f.t.trim())return;mark();P(p.id).goals.push({t:f.t.trim(),done:''});save('Goal added')})},
@@ -586,7 +613,17 @@ const A={
   practice(d){if(who==='coach')return toast('This is a preview. '+first(P(d.id))+' uses this from their own login.');
     if(who==='client'){const y=!P(d.id).practice.includes(today());Cloud.practice(d.id,today(),y);return toast(y?'Nice work. Practice saved.':'Practice removed')}
     mark();const p=P(d.id),t=today();p.practice=p.practice.includes(t)?p.practice.filter(x=>x!==t):[...p.practice,t];save(p.practice.includes(t)?'Nice work. Practice saved.':'Practice removed')},
-  report(d){const p=P(d.id);form('Update for '+first(p),F('Period',`<select id="per" data-id="${p.id}"><option value="1">1 month</option><option value="3">3 months</option></select>`)+F('Message, edit anything',`<textarea class="tall" id="rep">${esc(reportText(p,1))}</textarea>`)+`<div class="end" style="justify-content:flex-start"><button type="button" data-a="copy">Copy</button>${navigator.share?'<button type="button" data-a="share">Text or email it</button>':''}</div><small>After you send it, mark it as sent to restart the 30-day reminder.</small>`,'Mark as sent',()=>{mark();P(p.id).sent=today();save('Marked as sent')})},
+  /* notes and recaps */
+  note(d){const p=P(d.id),x=p.priv.find(n=>n.id===d.n);if(!x)return;form('Edit note',F('Only you see this',`<textarea name="t" maxlength="1500">${esc(x.text)}</textarea>`)+`<button type="button" data-a="unnote" data-id="${p.id}" data-n="${x.id}" style="color:var(--bad)">Delete note</button>`,'Save',f=>{const y=P(p.id)?.priv.find(n=>n.id===x.id);if(!y)return;if(!f.t.trim()&&!y.to)return toast('Nothing changed. Use Delete to remove a note.');mark();y.text=f.t.trim();save('Note saved')})},
+  unnote(d){mark();const p=P(d.id);p.priv=p.priv.filter(n=>n.id!==d.n);$('#dlg').close();save('Note deleted')},
+  tickn(d){const l=fresh(P(d.id)),on=!l.every(n=>n.on);l.forEach(n=>n.on=on);save()},
+  hidenotes(d){const p=P(d.id),n=p.log.filter(l=>l.note).length;if(!confirm(first(p)+' can see '+plural(n,'old lesson note')+'. Move '+(n===1?'it':'them')+' to your private notes?'))return;mark();for(const l of p.log)if(l.note){p.priv.push({id:uid(),date:l.date,text:l.note,s:l.focus,from:0,to:0,les:true,on:false,r:''});l.note=''}save('Only you can see those now')},
+  send(d){const p=P(d.id),r=build(p);if(!r.text&&!r.notes.length)return toast('Tick a note or write a summary first.');
+    clearTimeout(sumT);p.sum=recapText(p).trim();mark();for(const n of p.priv)if(n.on&&!n.r){if(n.to)setScore(p,n.s,n.to);n.r=r.id;n.on=false}
+    p.recaps.push(r);p.sum='';p.sent=today();p.told=p.log.length;delete words2[p.id];delete ex[p.id];const t=asText(p,r),name=first(p),on=p.emails.length;
+    location.hash='player-'+p.id;save('Recap sent');
+    setTimeout(()=>form(on||!Cloud.on?'It\'s on '+name+'\'s page':'Saved for '+name,`<p>${on||!Cloud.on?'The app doesn\'t send alerts, so text them that it\'s there.':'Nobody is signed in for '+esc(name)+' yet, so text the recap instead. It will be on their page once they join.'}</p>${F('Message',`<textarea class="tall" id="rep">${esc(t)}</textarea>`)}<div class="end"><button type="button" class="${navigator.share?'':'go'}" data-a="copy">Copy</button>${navigator.share?'<button type="button" class="go" data-a="share">Text it</button>':''}</div>`),120)},
+  unrecap(d){const p=P(d.id);if(!confirm('Take this recap off '+first(p)+'\'s page? Its notes go back on your list.'))return;mark();p.recaps=p.recaps.filter(r=>r.id!==d.r);for(const n of p.priv)if(n.r===d.r){n.r='';n.on=true}save('Recap taken back')},
   copy(){const t=$('#rep');navigator.clipboard?.writeText(t.value).then(()=>{event_ok('Copied')},()=>{t.select()})},
   share(){navigator.share({text:$('#rep').value}).catch(()=>{})},
   export(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='academy-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},
@@ -595,19 +632,22 @@ const A={
 /* Brings players back from a backup. Never deletes anyone, and never disconnects a login. */
 async function restore(o){
   try{await Cloud.copy('before-restore-'+today())}catch(e){return toast("Couldn't save a safety copy first, so nothing was changed.")}
-  o=clean(o);mark();for(const p of o.players){const n=P(p.id)||match(p.name);if(n){p.id=n.id;p.emails=mails([...n.emails,...p.emails]);p.practice=[...new Set([...n.practice,...p.practice])];S.players[S.players.indexOf(n)]=p}else S.players.push(p)}
+  o=clean(o);mark();for(const p of o.players){const n=P(p.id)||match(p.name);if(n){p.id=n.id;p.emails=mails([...n.emails,...p.emails]);p.practice=[...new Set([...n.practice,...p.practice])];for(const k of['priv','recaps'])p[k]=[...n[k],...p[k].filter(x=>!n[k].some(y=>y.id===x.id))];S.players[S.players.indexOf(n)]=p}else S.players.push(p)}
   save('Brought back '+o.players.length+' players');
 }
 const event_ok=m=>{const b=$('[data-a=copy]');if(b)b.textContent=m};
 document.addEventListener('click',e=>{const n=e.target.closest('#dock a,.tabs a,.brand');if(n&&n.hash===location.hash)scrollTo({top:0,behavior:'smooth'});const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a])A[b.dataset.a](b.dataset)});
-document.addEventListener('input',e=>{const t=e.target;if(t.dataset.impn!==undefined){const x=imp.items[+t.dataset.impn];x.name=t.value;t.parentNode.querySelector('small').innerHTML=facts(x);return}if(t.id==='qm'){drafts[t.dataset.id].msg=t.value}else if(t.id==='pk'){pk=t.value;$('#picks').innerHTML=picks()}else if(t.id==='dq'){dq=t.value;$('#dlist').innerHTML=dlist()}else if(t.id==='q'){q=t.value;$('#plist').innerHTML=plist()}else if(t.type==='range')t.parentNode.querySelector('output').textContent=t.value});
+/* the summary saves itself a moment after typing stops, without redrawing under the thumb */
+let sumT;
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='sum'){const id=t.dataset.id;words2[id]=t.value;$('#seen').innerHTML=card(build(P(id)));clearTimeout(sumT);sumT=setTimeout(()=>{const p=P(id);if(!p||words2[id]===undefined)return;p.sum=words2[id].trim();if(Cloud.on){if(who==='coach')Cloud.push(S,x=>base.get(x))}else try{localStorage.setItem(KEY,JSON.stringify(S))}catch(x){}},900);return}if(t.dataset.impn!==undefined){const x=imp.items[+t.dataset.impn];x.name=t.value;t.parentNode.querySelector('small').innerHTML=facts(x);return}if(t.id==='qm'){drafts[t.dataset.id].msg=t.value}else if(t.id==='pk'){pk=t.value;$('#picks').innerHTML=picks()}else if(t.id==='dq'){dq=t.value;$('#dlist').innerHTML=dlist()}else if(t.id==='q'){q=t.value;$('#plist').innerHTML=plist()}else if(t.type==='range')t.parentNode.querySelector('output').textContent=t.value});
 document.addEventListener('change',async e=>{const t=e.target;
+  if(t.dataset.tick){const n=P(t.dataset.id)?.priv.find(x=>x.id===t.dataset.tick);if(n){n.on=t.checked;save()}return}
+  if(t.dataset.ex){(ex[t.dataset.id]=ex[t.dataset.id]||{})[t.dataset.ex]=t.checked;return render()}
   if(t.dataset.imp!==undefined){imp.items[+t.dataset.imp].on=t.checked;$('#addall').textContent=addText();return}
   if(t.id==='cfile'){const f=t.files[0];t.value='';if(f)found(()=>Bring.file(f));return}
   if(t.id==='hq'){hq=t.value;render()}
-  else if(t.id==='qp'){qp=t.value;render()}else if(t.id==='dl'){dl=t.value;$('#dlist').innerHTML=dlist()}
+  else if(t.id==='dl'){dl=t.value;$('#dlist').innerHTML=dlist()}
   else if(t.id==='as')location.hash='me-'+t.value;
-  else if(t.id==='per')$('#rep').value=reportText(P(t.dataset.id),+t.value);
   else if(t.id==='file'&&t.files[0]){let o=null;try{o=clean(JSON.parse(await t.files[0].text()))}catch(x){}t.value='';if(!o)return toast("That file isn't an academy backup.");if(Cloud.on){if(confirm('Bring back '+o.players.length+' players from this file? Anyone not in the file stays.'))restore(o)}else if(confirm('Replace what is here with '+o.players.length+' players from the backup?')){mark();S=o;save('Backup restored')}}
 });
 /* ---------- news from the shared database ---------- */

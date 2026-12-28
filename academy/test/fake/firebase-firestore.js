@@ -30,7 +30,7 @@ function write(c,id,was,now,db){
   no();
 }
 function commit(ops){const db=load();for(const o of ops){const t=db[o.c]=db[o.c]||{},was=t[o.id];let now=null;
-    if(o.k==='set')now=Object.fromEntries(Object.entries(o.d).map(([k,v])=>[k,val(v)]));
+    if(o.k==='set')now={...(o.m?was:null),...Object.fromEntries(Object.entries(o.d).map(([k,v])=>[k,val(v,o.m?was?.[k]:undefined)]))};
     if(o.k==='update'){if(!was)no();now={...was};for(const k in o.d)now[k]=val(o.d[k],was[k])}
     if(C(now)&&/undefined/.test(C(now)))throw Error('undefined');
     /* the real one refuses a list directly inside a list */
@@ -51,5 +51,5 @@ export const getDoc=async q=>{await wait();return get(q)},getDocs=getDoc,getDocs
 export const onSnapshot=(q,o,f,e)=>{if(typeof o==='function'){e=f;f=o}const w={q,f,e};W.add(w);setTimeout(()=>{if(W.has(w))try{f(get(q))}catch(x){e&&e(x)}},25);return()=>W.delete(w)};
 const one=k=>async(r,d)=>{commit([{k,c:r.c,id:r.id,d}])};
 export const setDoc=one('set'),updateDoc=one('update'),deleteDoc=one('delete');
-export const writeBatch=()=>{const o=[],a=k=>(r,d)=>o.push({k,c:r.c,id:r.id,d});return{set:a('set'),update:a('update'),delete:a('delete'),commit:async()=>commit(o)}};
+export const writeBatch=()=>{const o=[],a=k=>(r,d,x)=>o.push({k,c:r.c,id:r.id,d,m:x?.merge});return{set:a('set'),update:a('update'),delete:a('delete'),commit:async()=>commit(o)}};
 export const waitForPendingWrites=async()=>{},terminate=async()=>{},clearIndexedDbPersistence=async()=>{};

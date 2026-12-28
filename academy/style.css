@@ -156,3 +156,9 @@ fieldset{display:grid;gap:12px;margin:0;padding:12px 14px 14px;border:1px solid 
 .imp input[type=checkbox]{flex:none;width:26px;height:26px;min-height:26px;accent-color:var(--ball)}.imp .main input{min-height:40px;font-weight:600}.imp .main small{display:block;margin-top:6px}
 .stick{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);z-index:2}.stick button{min-height:48px;font-size:15px}
 @media(min-width:900px){.stick{bottom:16px}}
+/* private notes and recaps */
+.note label.main{display:flex;gap:12px;align-items:flex-start;font-weight:400;font-size:15px;cursor:pointer}.note label input{flex:none;width:26px;height:26px;min-height:26px;margin:0;accent-color:var(--ball)}.note label span{flex:1;overflow-wrap:anywhere;white-space:pre-line}.note label small{display:block;margin-top:2px}
+.split+.note{border-top:0}.box>header+.note{border-top:0}.eye{display:block}.dot{width:9px;height:9px;border-radius:50%;background:var(--ball)}
+.recap{display:grid;gap:8px;padding:16px;overflow-wrap:anywhere}.recap .say{font-size:16px;white-space:pre-line}.recap h3{margin-top:8px;color:var(--dim);font-size:13px;font-weight:500}.recap ul{display:grid;gap:8px}.recap li{position:relative;padding-left:20px;white-space:pre-line}.recap li::before{content:"";position:absolute;left:3px;top:8px;width:7px;height:7px;border-radius:50%;background:var(--ball)}.recap li small{display:block}
+.month.old{margin:0;border-top:1px solid #21262d}.box>header+.month.old{border-top:0}.month.old[open] summary{border-bottom:0}.month.old .recap{padding-top:0}.month.old .end{padding-top:0}
+.mid{min-height:150px}.doing .btn{min-height:48px;padding:0 8px}

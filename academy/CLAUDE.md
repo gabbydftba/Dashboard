@@ -19,6 +19,12 @@ Real people sign in here with their Gmail. Their accounts and lesson history liv
 - One green button per screen or form, for the main thing to do. On phones forms slide up from the bottom so it sits at the thumb.
 - Pages opened from Players or More have a link back at the top left. New pages go under More, not in the bar.
 
+## Private notes and recaps (the coach asked for this, keep it)
+- A client can read everything in their `players/{id}` record, even what the page doesn't show. So the coach's notes (`priv`) and unsent summary (`sum`) are kept in `meta/p_{id}`, which only the coach can open. `push()` and `full()` in `cloud.js` split and join them. Never write either one to `players`.
+- Nothing she types reaches a client until she taps Send on `#recap-<id>`. Ticked notes and the summary are copied into `recaps` on the player, and scores held in ticked notes move then.
+- She is prompted after every 4 lessons (`EVERY`), when she logs one and on Home. `told` is how many lessons were logged at the last recap.
+- Lesson notes and updates from before this still show to clients until she taps Hide old notes or Delete.
+
 ## Prices and paying
 - Prices live in `site/prices` (public) and start from `PRICES` in `data.js`. The coach's Venmo and Zelle live in `site/pay` and never go in this repo.
 - She asked for plain links only. The Venmo and Zelle buttons (`payLinks()`) open those companies' own sites, and that is all. Don't fill in amounts, track payments, add "I paid" steps, or connect a payment service. She adds lessons herself with Renew.

@@ -65,10 +65,34 @@ with sync_playwright() as pw:
     m.click('[data-a=practice]');m.wait_for_timeout(300);ok('practice saved','Practiced today' in txt(m) and len(db(p)['players']['aa1']['practice'])==1)
     m.click('[data-a=ask]');m.fill('dialog textarea','Out of town');m.click('dialog .go');m.wait_for_timeout(400);ok('request sent','Request sent' in txt(m))
     p.wait_for_timeout(200);ok('coach sees the request','Out of town' in txt(p));p.click('[data-a=ok]');p.wait_for_timeout(400);ok('request handled',not db(p).get('requests') and len(db(p)['players']['aa1']['skip'])==1);ok('practice kept',len(db(p)['players']['aa1']['practice'])==1)
-    # a normal save only sends what changed
+    # private notes stay private until a recap is sent
+    MET=lambda g:db(g)['meta'].get('p_aa1',{});PUB=lambda g:json.dumps(db(g)['players'])
     p.goto(URL+'#player-aa1');p.wait_for_timeout(300);p.evaluate('window.WRITES=[]');p.fill('#qm','Great serve today');p.click('.skills button');p.click('.five button:nth-child(4)');p.click('[data-a=qsave]');p.wait_for_timeout(400)
-    w=[x for x in p.evaluate('window.WRITES') if x['c']=='players'];ok('small saves',{f for x in w for f in x['f']}=={'updates','scores','at'} and all(x['id']=='aa1' for x in w),w)
-    m.wait_for_timeout(300);ok('client sees the update live','Great serve today' in txt(m));p.click('[data-a=undo]');p.wait_for_timeout(300);ok('undo works',not db(p)['players']['aa1']['updates'] and len(db(p)['players']['aa1']['scores'])==1);shot(p,'8-player')
+    ok('a note only touches the private list',{(x['c'],x['id']) for x in p.evaluate('window.WRITES')}=={('meta','p_aa1')},p.evaluate('window.WRITES'));ok('note is saved privately',MET(p)['priv'][0]['text']=='Great serve today' and 'Great serve' not in PUB(p) and '"priv"' not in PUB(p))
+    m.wait_for_timeout(300);ok('client does not see it','Great serve' not in txt(m) and len(db(p)['players']['aa1']['scores'])==1)
+    GET="async([c,id])=>{const f=await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js');try{await f.getDoc(id?f.doc({},c,id):f.collection({},c));return'got'}catch(e){return e.code}}"
+    ok('client is refused the private notes',m.evaluate(GET,['meta','p_aa1'])=='permission-denied' and m.evaluate(GET,['meta',''])=='permission-denied');ok('coach may read them',p.evaluate(GET,['meta','p_aa1'])=='got')
+    p.click('[data-a=undo]');p.wait_for_timeout(300);ok('undo works',not MET(p)['priv']);shot(p,'8-player')
+    p.fill('#qm','Secret: bored today');p.click('[data-a=qsave]');p.wait_for_timeout(300);p.fill('#qm','Serve is flying');p.click('.skills button');p.click('.five button:nth-child(4)');p.click('[data-a=qsave]');p.wait_for_timeout(300)
+    p.click('.note:has-text("Secret") [data-a=note]');p.fill('dialog textarea','Secret: tired today');p.click('dialog .go');p.wait_for_timeout(300);ok('note can be edited',sorted(x['text'] for x in MET(p)['priv'])==['Secret: tired today','Serve is flying'],MET(p))
+    # the prompt comes with the fourth lesson
+    for k in range(3):
+        p.click('.doing [data-a=log]');p.fill('dialog textarea','Lesson note %d'%k);p.click('dialog .go');p.wait_for_timeout(300);ok('prompt after %d lessons'%(k+2),p.is_visible('dialog')==(k==2))
+    ok('lesson notes are private too','Lesson note' not in PUB(p) and 'Lesson note 2' in json.dumps(MET(p)) and 'Lesson note' not in txt(m));shot(p,'50-prompt')
+    p.goto(URL+'#overview');p.wait_for_timeout(200);ok('home lists who is ready','Ready for a recap' in txt(p) and '4 lessons, no recap yet' in txt(p));p.click('a[href="#recap-aa1"]');p.wait_for_timeout(200)
+    ok('nothing is ticked for you',p.locator('[data-tick]:checked').count()==0 and 'Secret' not in p.inner_text('#seen') and 'Mia had 1 lesson' not in txt(p));p.click('.note:has-text("Serve is flying") input');p.wait_for_timeout(200)
+    ok('preview shows only what is ticked','Serve is flying' in p.inner_text('#seen') and 'Secret' not in p.inner_text('#seen'));p.fill('#sum','A strong month for Mia.');ok('preview follows the summary','strong month' in p.inner_text('#seen'));shot(p,'51-recap');p.wait_for_timeout(1200)
+    ok('unsent recap is saved privately',MET(p)['sum']=='A strong month for Mia.' and 'strong month' not in PUB(p) and 'strong month' not in txt(m));p.reload();p.wait_for_timeout(500);ok('and is there later',p.input_value('#sum')=='A strong month for Mia.' and p.locator('[data-tick]:checked').count()==1)
+    if SHOTS:p.screenshot(path=SHOTS+'/52-recap-full.png',full_page=True)
+    p.click('[data-a=send]');p.wait_for_timeout(500);a=db(p)['players']['aa1'];ok('client gets the recap','strong month' in txt(m) and 'Serve is flying' in txt(m) and 'Secret' not in txt(m) and 'Lesson note' not in txt(m),txt(m));ok('nothing unticked left the private list','Secret' not in PUB(p) and 'Lesson note' not in PUB(p))
+    ok('ticked score moves now',a['scores'][-1]['v'][0]==4 and len(a['scores'])==2);ok('text message matches',p.is_visible('#rep') and 'Serve is flying' in p.input_value('#rep') and 'Secret' not in p.input_value('#rep'));shot(p,'53-sent');p.click('dialog .x')
+    shot(m,'54-client-recap');p.goto(URL+'#overview');p.wait_for_timeout(200);ok('count starts over','Ready for a recap' not in txt(p));p.goto(URL+'#player-aa1');p.wait_for_timeout(200)
+    if SHOTS:p.screenshot(path=SHOTS+'/55-player-full.png',full_page=True)
+    ok('history is newest first',p.eval_on_selector_all('.log > b','e=>e.map(x=>+new Date(x.innerText))')==sorted(p.eval_on_selector_all('.log > b','e=>e.map(x=>+new Date(x.innerText))'),reverse=True))
+    # notes from before this existed can be hidden, and a recap can be taken back
+    ok('old lesson note was visible','Split step' in txt(m));dl=lambda x:x.accept();p.on('dialog',dl);p.click('[data-a=hidenotes]');p.wait_for_timeout(400);ok('hide old notes','Split step' not in txt(m) and 'Split step' not in PUB(p) and 'Split step' in json.dumps(MET(p)))
+    p.click('[data-a=unrecap]');p.wait_for_timeout(400);ok('take a recap back','strong month' not in txt(m) and not db(p)['players']['aa1']['recaps'] and any(x['on'] and not x['r'] for x in MET(p)['priv']));p.remove_listener('dialog',dl)
+    p.goto(URL+'#more');p.wait_for_timeout(100);p.goto(URL+'#player-aa1');p.wait_for_timeout(300)
     # typing isn't interrupted by news
     p.fill('#qm','half a sente');m.click('[data-a=practice]');p.wait_for_timeout(400);ok('typing is left alone',p.evaluate("document.activeElement.id")=='qm' and p.input_value('#qm')=='half a sente')
     # two coach devices at once
@@ -84,7 +108,7 @@ with sync_playwright() as pw:
     p.goto(URL+'#player-bb2');p.wait_for_timeout(200);p.click('.doing [data-a=edit]');p.fill('[name=emails]','MOM@example.com, dad@example.com');shot(p,'10-edit');p.click('dialog .go:not([type=button])');p.wait_for_timeout(300)
     ok('two emails saved',db(p)['players']['bb2']['emails']==['mom@example.com','dad@example.com'],db(p)['players']['bb2']['emails']);m.wait_for_timeout(200);ok('family picks a player',m.evaluate("document.querySelectorAll('#as option').length")==2);shot(m,'11-family')
     p.on('dialog',lambda x:x.accept());p.click('.doing [data-a=edit]');p.click('[data-a=remove]');p.wait_for_timeout(300);ok('only that player removed',sorted(x['name'] for x in db(p)['players'].values())==['Mia Vale','Zoe Lin'])
-    p.goto(URL+'#more');p.wait_for_timeout(150);shot(p,'14-more');p.click('[data-a=earlier]');p.wait_for_timeout(300);shot(p,'12-earlier');p.click('dialog .go');p.wait_for_timeout(500);d=db(p)['players'];ok('went back, nobody lost',sorted(x['name'] for x in d.values())==['Jon Park','Mia Vale','Zoe Lin'],d);ok('login still connected',d['aa1']['emails']==['mom@example.com']);ok('safety copy first',any(k.startswith('before-restore') for k in db(p)['backups']))
+    p.goto(URL+'#more');p.wait_for_timeout(150);shot(p,'14-more');p.click('[data-a=earlier]');p.wait_for_timeout(300);shot(p,'12-earlier');p.click('dialog .go');p.wait_for_timeout(500);d=db(p)['players'];ok('went back, nobody lost',sorted(x['name'] for x in d.values())==['Jon Park','Mia Vale','Zoe Lin'],d);ok('login still connected',d['aa1']['emails']==['mom@example.com']);ok('going back keeps the private notes','Secret: tired today' in json.dumps(MET(p)) and 'Secret' not in PUB(p));ok('backups hold private notes',any('Secret: tired' in x['text'] for x in db(p)['backups'].values()));ok('safety copy first',any(k.startswith('before-restore') for k in db(p)['backups']))
     # lesson types, prices and paying
     ok('two names means semi-private',p.evaluate("(()=>{const o=document.createElement('option');return typeof KINDS})()")=='object')
     c2=ctx(b);v=page(c2,'#pricing');ok('prices are public','$80' in txt(v) and '$375' in txt(v) and 'Save $25' in txt(v) and 'Ask Gabby P' in txt(v) and 'Venmo' not in txt(v));shot(v,'15-prices');c2.close()

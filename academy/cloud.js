@@ -7,6 +7,8 @@
    site/prices     what lessons cost, public. site/pay: the coach's Venmo and Zelle, signed-in people only
    signups/{uid}   someone who signed in but isn't connected to a player yet
    meta/app        {v: data version, since: first calendar sync}
+   meta/p_{id}     {priv, sum}: the coach's private notes about a player and an unsent recap. A client can open players/{id}
+                   but nothing in meta, so private things must live here and never in the player
    backups/{day}   daily copy, kept 30 days
 
    Those belong to the head coach. Every other coach has the same six, privately, under coaches/{their uid}/...
@@ -17,12 +19,14 @@ const Cloud=(()=>{
   /* Data version. To change the shape of a player: add a step here that turns the old shape into the new one, then raise V.
      The coach's browser saves a full backup before it runs the steps. Never change a shape without a step. */
   const V=1,STEPS={/* 2:p=>({...p,newField:''}) */};
-  let au,fs,auth,db,h,user=null,role='',meta={},stops=[],raw=new Map(),reqs=new Map(),live=false,cid='',head=false,pub=[];
+  let au,fs,auth,db,h,user=null,role='',meta={},stops=[],raw=new Map(),priv=new Map(),reqs=new Map(),live=false,cid='',head=false,pub=[];
   /* doc and col stay inside the space that is open, top reaches the shared lists */
   const doc=(...a)=>fs.doc(db,...(cid?['coaches',cid]:[]),...a),col=n=>fs.collection(db,...(cid?['coaches',cid]:[]),n),top=(...a)=>fs.doc(db,...a),email=()=>(user?.email||'').toLowerCase();
   const day=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
   /* same text for the same data, whatever order the keys come back in */
   const canon=x=>JSON.stringify(x,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort((a,b)=>a[0]<b[0]?-1:1)):v);
+  /* the same for a list, whatever order its entries are in */
+  const bag=l=>l.map(canon).sort().join();
   const say=e=>{console.warn(e);h.error(e?.code||'')};
 
   async function start(handlers){
@@ -45,7 +49,7 @@ const Cloud=(()=>{
     if(id)pub.push(fs.onSnapshot(doc('site','who'),d=>h.boss(d.exists()?d.data().name:'',id),w));else h.boss('','');
   }
   async function enter(u){
-    stops.forEach(f=>f());stops=[];raw=new Map();reqs=new Map();live=false;user=u;role='';head=false;let at='',mine=null;
+    stops.forEach(f=>f());stops=[];raw=new Map();priv=new Map();reqs=new Map();live=false;user=u;role='';head=false;let at='',mine=null;
     if(!u){if(!leaving)space(link());return h.state('out')}
     h.state('load');
     /* only the coach may read meta, so the rules decide who is the coach and no address is stored here */
@@ -85,13 +89,18 @@ const Cloud=(()=>{
   async function coach(){
     if(meta.v&&meta.v<V)await upgrade();
     if(!meta.v){meta={v:V,since:''};fs.setDoc(doc('meta','app'),meta).catch(say)}
-    players(col('players'),(l,first)=>{h.players(l,meta.since||'');if(first){h.state('coach');if(l.length)daily()}});
+    let list=[],kept=false,up=false;const show=()=>h.players(list.map(full),meta.since||''),copyDay=()=>{if(!kept&&up&&live&&list.length){kept=true;daily()}};
+    watch(col('meta'),s=>{const m=notesOf(s),same=canon([...m])===canon([...priv]);priv=m;if(!s.metadata.fromCache)up=true;if(live&&!same)show();copyDay()});
+    players(col('players'),(l,first)=>{list=l;show();if(first)h.state('coach');copyDay()});
     requests(col('requests'));
     watch(col('signups'),s=>h.signups(s.docs.map(d=>({...d.data(),id:d.id}))));
     if(head)watch(fs.collection(db,'coaches'),s=>h.coaches(s.docs.map(d=>({...d.data(),id:d.id}))));
     else fs.getDoc(doc('site','who')).then(d=>{if(!d.exists())return fs.getDoc(top('coaches',cid)).then(c=>fs.setDoc(doc('site','who'),{name:c.data().name}))}).catch(e=>console.warn(e));
   }
+  const notesOf=s=>new Map(s.docs.filter(d=>d.id.startsWith('p_')).map(d=>[d.id.slice(2),d.data()]));
+  const full=p=>{const x=priv.get(p.id);return{...p,priv:x?.priv||[],sum:x?.sum||''}};
   async function upgrade(){
+    priv=notesOf(await fs.getDocsFromServer(col('meta')));
     const s=await fs.getDocsFromServer(col('players')),list=s.docs.map(d=>({...d.data(),id:d.id}));
     await copy('before-v'+(meta.v+1),list);
     for(const p of list){let q=p;for(let v=meta.v+1;v<=V;v++)if(STEPS[v])q=STEPS[v](q);const{id,...rest}=q;await fs.setDoc(doc('players',id),rest)}
@@ -106,7 +115,7 @@ const Cloud=(()=>{
   /* ---------- backups ---------- */
   /* one document holds up to 1 MB, so a long list is split */
   async function copy(name,list){
-    const t=JSON.stringify({since:meta.since||'',players:list.map(({at,...p})=>p)}),n=Math.ceil(t.length/300000);
+    const t=JSON.stringify({since:meta.since||'',players:list.map(({at,...p})=>full(p))}),n=Math.ceil(t.length/300000);
     for(let i=0;i<n;i++)await fs.setDoc(doc('backups',name+(i?'_'+i:'')),{name,i,n,count:list.length,text:t.slice(i*300000,(i+1)*300000)});
   }
   async function daily(){
@@ -124,12 +133,23 @@ const Cloud=(()=>{
   /* ---------- saving ---------- */
   /* Sends only the parts of a player that changed. was(id) gives the player as it looked before, cleaned the same way.
      drop lists the only players this save may delete, so a bug can't wipe anyone. */
-  const LISTS=['log','updates','skip','extra','scores','emails'];
+  const LISTS=['log','updates','recaps','skip','extra','scores','emails'];
+  /* private notes, one coach-only document per player */
+  function own(W,id,notes,sum,b){
+    const B=b?.priv||[],A=notes.map(canon),C=B.map(canon),add=notes.filter((_,i)=>!C.includes(A[i])),cut=B.filter((_,i)=>!A.includes(C[i])),ref=doc('meta','p_'+id),x={};
+    if((b?.sum||'')!==sum)x.sum=sum;
+    const odd=canon(priv.get(id)?.priv||[])!==canon(B);
+    if(odd&&(cut.length||add.length)){x.priv=notes;add.length=cut.length=0}
+    if(cut.length)W.push(w=>w.set(ref,{priv:fs.arrayRemove(...cut)},{merge:true}));
+    if(add.length)x.priv=fs.arrayUnion(...add);
+    if(Object.keys(x).length)W.push(w=>w.set(ref,x,{merge:true}));
+  }
   function push(S,was,drop=[]){
     if(role!=='coach'||!live)return;
     const W=[];
     for(const p of S.players){
-      const{id,...now}=p,old=raw.get(id),b=old&&was(id),ref=doc('players',id);
+      const{id,priv:notes,sum,...now}=p,old=raw.get(id),b=old&&was(id),ref=doc('players',id);
+      own(W,id,notes||[],sum||'',b);
       if(!old){W.push(x=>x.set(ref,{...now,at:fs.serverTimestamp()}));continue}
       const up={},more={};
       for(const k in now){
@@ -139,7 +159,7 @@ const Cloud=(()=>{
         if(canon(a)===canon(c))continue;
         const A=LISTS.includes(k)?a.map(canon):[],C=LISTS.includes(k)?c.map(canon):[];
         /* add and remove single entries, so two devices can't overwrite each other's list */
-        if(LISTS.includes(k)&&canon(c)===canon(old[k])&&new Set(A).size===A.length&&new Set(C).size===C.length){
+        if(LISTS.includes(k)&&bag(c)===bag(old[k]||[])&&new Set(A).size===A.length&&new Set(C).size===C.length){
           const add=a.filter((_,i)=>!C.includes(A[i])),cut=c.filter((_,i)=>!A.includes(C[i]));
           if(cut.length)up[k]=fs.arrayRemove(...cut);
           if(add.length)(cut.length?more:up)[k]=fs.arrayUnion(...add);
@@ -148,7 +168,7 @@ const Cloud=(()=>{
       if(Object.keys(up).length)W.push(x=>x.update(ref,{...up,at:fs.serverTimestamp()}));
       if(Object.keys(more).length)W.push(x=>x.update(ref,more));
     }
-    for(const id of drop)if(raw.has(id)&&!S.players.some(p=>p.id===id))W.push(x=>x.delete(doc('players',id)));
+    for(const id of drop)if(raw.has(id)&&!S.players.some(p=>p.id===id)){W.push(x=>x.delete(doc('players',id)));if(priv.has(id))W.push(x=>x.delete(doc('meta','p_'+id)))}
     for(const r of S.requests)if(!reqs.has(r.id)){const{id,...x}=r;W.push(w=>w.set(doc('requests',id),x))}
     for(const id of reqs.keys())if(!S.requests.some(r=>r.id===id))W.push(w=>w.delete(doc('requests',id)));
     if((S.since||'')!==(meta.since||'')){meta={...meta,since:S.since};W.push(x=>x.set(doc('meta','app'),meta))}
