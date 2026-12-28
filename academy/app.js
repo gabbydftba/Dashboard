@@ -209,13 +209,13 @@ const more=()=>`<div class="wrap"><div class="head"><h1>More</h1></div><div clas
   ${box('Lessons and money',go('All lessons','Every lesson you have given','#past')+go('Prices and links','What you charge, your Venmo and Zelle','#pricing'))}
   ${box('Coaching',go('Lesson plans','Orange ball to advanced','#plans')+go('Drills','USTA drills by level and skill','#drills')+go('Free training','What anyone can do at home','#training'))}</div><div class="stackd">
   ${Cloud.head()?box('Coaches',go('Other coaches',coaches.length?coaches.filter(c=>c.ok).length+' using the app'+(waiting().length?', '+waiting().length+' waiting for you':''):'Each one gets their own private clients','#coaches')):''}
-  ${box('Your clients',go('Add clients from a file','Spreadsheet, calendar file or a list','#add')+(Cloud.on?act('Send clients your link','They sign in, then you connect them','data-a="asklink" data-k="client"'):''))}
+  ${box('Your clients',go('Add clients from a file','Spreadsheet, calendar file or a list','#add')+go('Help','Quick answers on how to do things','#help')+(Cloud.on?act('Send clients your link','They sign in, then you connect them','data-a="asklink" data-k="client"'):''))}
   ${box('Your app',(S.players.length?go('See what a client sees','Open any player\'s page','#me'):'')+go('Public home page','What people see before they sign in','#front')+act('Paste a lesson list','If your Shortcut isn\'t handy','data-a="sync"'))}
   ${box('Backup',`<p class="pad dim" style="padding-bottom:8px">${Cloud.on?'Everything is saved to your login. A copy is kept every day you open this, for 30 days.':'Everything is saved in this browser only. Download a backup each week.'}</p>`+(Cloud.on?act('Go back to an earlier day','Undo a big mistake','data-a="earlier"'):'')+act('Download a backup','Saves a file to this device','data-a="export"')+act('Restore from a file','Bring players back','data-a="import"')+'<input id="file" type="file" accept=".json,application/json" hidden>')}
   </div></div></div>`;
 let q='';
 const plist=()=>{const a=S.players.filter(p=>(p.name+' '+lvl(p).name+' '+(p.rate.utr&&'utr '+p.rate.utr)+' '+(p.rate.alta&&'alta '+p.rate.alta)+' '+(p.rate.ntrp&&'ntrp '+p.rate.ntrp)).toLowerCase().includes(q.toLowerCase())).sort((a,b)=>active(b)-active(a)||a.name.localeCompare(b.name));return a.length?a.map(p=>{const n=next(p,1)[0];return`<a class="row" href="#player-${p.id}">${av(p)}<div class="main"><b>${esc(p.name)}</b> ${chips(p)} ${track(p)}<small>${n?'Next: '+dayOf(n.date)+', '+clock(n.time):p.log.length?'Last lesson: '+nice(p.log[0].date):'Nothing scheduled'}</small></div><div style="width:112px"><small>${packLine(p)}</small>${pips(p)}</div></a>`}).join(''):empty(S.players.length?'No player matches that.':'Add your first player to get started.')};
-const players=()=>`<div class="wrap">${sample()}<div class="head"><h1>Players</h1><button class="go" data-a="edit">Add player</button></div><input id="q" type="search" placeholder="Find a name, level or rating" aria-label="Find a name, level or rating" value="${esc(q)}" style="margin-bottom:16px"><section class="box" id="plist">${plist()}</section></div>`;
+const players=()=>`<div class="wrap">${sample()}<div class="head"><h1>Players</h1><div class="pair"><a class="btn" href="#add">Import</a><button class="go" data-a="edit">Add player</button></div></div><input id="q" type="search" placeholder="Find a name, level or rating" aria-label="Find a name, level or rating" value="${esc(q)}" style="margin-bottom:16px"><section class="box" id="plist">${plist()}</section></div>`;
 /* people who signed in and are waiting to be connected to a player */
 const plain=e=>{const[a,b]=e.toLowerCase().split('@');return/^(gmail|googlemail)\.com$/.test(b)?a.split('+')[0].replace(/\./g,'')+'@gmail.com':a+'@'+b};
 const guess=j=>S.players.find(p=>p.emails.some(e=>plain(e)===plain(j.email)))||match(j.player)||match(j.name);
@@ -226,6 +226,35 @@ const waiting=()=>coaches.filter(c=>!c.ok&&!c.off);
 const coachBox=()=>waiting().length?`<div style="margin-bottom:16px">${box('New coaches<span class="n">'+waiting().length+'</span>',waiting().map(c=>`<div class="ask2"><div><b>${esc(c.name)}</b> wants a coach account<p class="dim">${esc(c.email)}. They get their own clients and can't see yours.</p></div><div class="pair"><button data-a="coachno" data-id="${esc(c.id)}">No</button><button class="go" data-a="coachok" data-id="${esc(c.id)}">Approve</button></div></div>`).join(''))}</div>`:'';
 const coachList=()=>`<div class="wrap">${back('More','more')}<div class="head"><div><h1>Other coaches</h1><p class="dim">Each coach has their own clients. They can't see yours, and the app doesn't show you theirs.</p></div><button data-a="asklink" data-k="coach">Invite a coach</button></div>${coachBox()}
   <section class="box">${coaches.filter(c=>c.ok||c.off).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<div class="row"><div class="main"><b>${esc(c.name)}</b><small>${esc(c.email)}${c.off?', turned off':''}</small></div>${c.ok?`<button data-a="coachoff" data-id="${esc(c.id)}">Turn off</button>`:`<button data-a="coachok" data-id="${esc(c.id)}">Turn on</button>`}</div>`).join('')||empty('No other coaches yet.')}</section></div>`;
+/* ---------- help ---------- */
+const addTabs=k=>`<div class="pick">${[['add','Add clients'],['help','Help']].map(([h,n])=>`<a class="btn" href="#${h}" ${h===k?'aria-current="page"':''}>${n}</a>`).join('')}</div>`;
+const FAQ={coach:[
+  ['Adding clients',[
+    ['How do I add one client?','Tap Add at the bottom, then Add a new player.'],
+    ['How do I add a whole spreadsheet?','Tap Add, then Add clients from a file. Give one column the heading Name. Check the list, then tap the green button.'],
+    ['How do I bring in my Google or Apple calendar?','Export the calendar file on a computer, then choose it on the Add clients page. The steps are written there. It is a copy, so add it again when your calendar changes. Nothing is doubled.'],
+    ['Will an upload erase what I typed?','No. People already here only get what was missing.']]],
+  ['Lessons and packages',[
+    ['How do I schedule a lesson?','Tap Add, then Schedule a lesson. Pick once or every week.'],
+    ['How do I log a lesson?','Tap Log lesson next to their name on Home, or tap Add, then Log a lesson.'],
+    ['How do I renew a package?','Tap Renew next to their name on Home.'],
+    ['How do I cancel a lesson?','Open the player or your Schedule and tap Cancel on that lesson.'],
+    ['I made a mistake','Tap Undo at the bottom of the screen. For older mistakes, go to More, then Go back to an earlier day.']]],
+  ['Clients and money',[
+    ['How does a client see their page?','Go to More, then Send clients your link. They sign in with Gmail. Then tap Connect next to their name on Home.'],
+    ['Can clients see my notes?','Not until you send them in a recap.'],
+    ['How do I change prices, Venmo or Zelle?','Go to More, then Prices and links, then Edit prices and links.']]]],
+client:[
+  ['Using your page',[
+    ['How do I sign in?','Tap Sign in and use your Gmail. Your coach then connects you.'],
+    ['I can\'t see my lessons','Ask your coach to connect the Gmail you signed in with.'],
+    ['How do I say I can\'t make it?','Under Your lessons, tap Can\'t make it.'],
+    ['How do I pay?','Tap Pay at the bottom.'],
+    ['How do I count home practice?','Tap I practiced today.']]]]};
+function help(){
+  const c=who==='coach'||who==='local';
+  return`<div class="wrap">${back('More','more')}<div class="head"><div><h1>Help</h1><p class="dim">Tap a question.</p></div></div>${c?addTabs('help'):''}<div class="stackd">${FAQ[c?'coach':'client'].map(([t,a])=>box(t,a.map(([q,x])=>`<details class="month old"><summary><b>${q}</b></summary><p class="pad">${x}</p></details>`).join(''))).join('')}</div></div>`;
+}
 /* ---------- adding many clients at once ---------- */
 let imp=null;
 const twin=n=>S.players.find(p=>{const a=words(n),b=words(p.name);return a.length===b.length&&a.every(w=>b.includes(w))}), known=x=>twin(x.name)||(imp.from==='calendar'?match(x.name):null);
@@ -237,10 +266,11 @@ function facts(x){
 const addText=()=>{const n=imp.items.filter(x=>x.on).length;return n?'Add '+plural(n,'client'):'Tick who to add'};
 function bring(){
   const top=(h,p)=>`<div class="wrap">${back('More','more')}<div class="head"><div><h1>${h}</h1><p class="dim">${p}</p></div></div>`;
-  if(!imp)return top('Add your clients','You check the list before anything is saved.')+`<div class="cols"><div class="stackd">
-  ${box('From a file','<div class="pad stack"><p>A spreadsheet (Excel or CSV) or a calendar file (.ics).</p><button class="go wide" data-a="pickfile">Choose a file</button><input id="cfile" type="file" accept=".xlsx,.csv,.tsv,.txt,.ics,.ical,.zip,text/csv,text/calendar,application/zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>')}
+  if(!imp)return top('Add your clients','You check the list before anything is saved.')+addTabs('add')+`<input id="cfile" type="file" accept=".xlsx,.csv,.tsv,.txt,.ics,.ical,.zip,text/csv,text/calendar,application/zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden><div class="cols"><div class="stackd">
+  ${box('Spreadsheet','<div class="pad stack"><p>Excel or CSV. In the Google Sheets app: tap \u22ef, Share &amp; export, Save as, Excel.</p><button class="go wide" data-a="pickfile">Choose my spreadsheet</button><button class="wide" data-a="blankfile">Get a blank spreadsheet</button></div>')}
   ${box('Or paste a list','<div class="pad stack"><textarea id="cpaste" aria-label="Your list" placeholder="One name per line, or rows copied from a spreadsheet"></textarea><button data-a="readpaste">Read my list</button></div>')}</div><div class="stackd">
-  ${box('How to get the file','<div class="pad how"><p><b>Google Sheets</b><br>On a computer: File, Download, Microsoft Excel.</p><p><b>Google Calendar</b><br>On a computer: point to your calendar on the left, tap the three dots, Settings and sharing, Export calendar.</p><p><b>Apple Calendar</b><br>On a Mac: pick the calendar, then File, Export, Export.</p><p><b>Starting from nothing?</b><br>Fill in this one and bring it back.</p><button data-a="blankfile">Get a blank spreadsheet</button></div>')}</div></div></div>`;
+  ${box('Google Calendar','<div class="pad stack"><p>1. On a computer, open calendar.google.com.<br>2. Tap the gear, Settings, Import &amp; export, Export.<br>3. Come back here and choose the file it downloaded.</p><button class="wide" data-a="pickfile">Choose my Google file</button></div>')}
+  ${box('Apple Calendar (iCal)','<div class="pad stack"><p>1. On a Mac, open Calendar and click your lesson calendar.<br>2. Click File, Export, Export.<br>3. Choose that file here.</p><button class="wide" data-a="pickfile">Choose my Apple file</button><small>Only have an iPhone? Paste your list instead.</small></div>')}</div></div></div>`;
   const cal=imp.from==='calendar',mail=!cal&&imp.items.some(x=>x.emails.length),cut=cal?imp.items.findIndex(x=>!x.sure):-1;
   return top('Check your list',cal?'These names came from your calendar. Untick anyone who isn\'t a client.':'Fix a name by tapping it. Untick anyone you don\'t want.')
   +`${mail?`<div class="sample"><span>Anyone whose Gmail is in your list will be able to open that player's page.</span></div>`:''}${imp.unused.length?`<div class="sample"><span>These columns aren't used here: ${esc(imp.unused.slice(0,6).join(', '))}${imp.unused.length>6?' and more':''}.</span></div>`:''}
@@ -432,7 +462,7 @@ function soft(){
 document.addEventListener('focusout',()=>setTimeout(()=>{if(late)soft()},400));
 const route=()=>location.hash.slice(1)||'home';
 function render(){
-  let r=route(),h;const pid=r.split('-')[1],guest=who==='new'||who==='asked';let open=['home','front','training','pricing'].includes(r);
+  let r=route(),h;const pid=r.split('-')[1],guest=who==='new'||who==='asked';let open=['home','front','training','pricing','help'].includes(r);
   /* the public page is for visitors; anyone signed in goes to their own home */
   if(r==='home'&&who==='coach')r='overview';if(r==='home'&&(who==='client'||guest))r='me';drawn=who;late=false;
   if(r==='me')open=false;if(Cloud.on&&!open&&GATE[who]){role=guest?'me':'home';h=GATE[who]();r=guest?'me':'signin'}
@@ -441,10 +471,11 @@ function render(){
   if(h){}
   else if(r==='home'||r==='front'){if(r==='home')role='home';h=home()}
   else if(r==='training')h=training();
+  else if(r==='help')h=help();
   else if(r==='pricing')h=pricing();
   else if(r.startsWith('me')){role='me';const p=P(pid)||S.players[0];h=p?me(p):`<div class="wrap">${empty(who==='client'?'Nothing here yet.':'Add a player in the coach dashboard first.')}</div>`}
   else{role='coach';h=r==='players'?players():r==='schedule'?schedule():r==='past'?past():r==='more'?more():r==='plans'?plans():r==='drills'?drills():r==='add'?bring():r==='coaches'&&Cloud.head()?coachList():r.startsWith('player-')&&P(pid)?player(P(pid)):r.startsWith('recap-')&&P(pid)?recap(P(pid)):(r='overview',overview())}
-  $('#app').innerHTML=h+(['coach','client','new','asked'].includes(who)&&['overview','more','me'].includes(r)?`<footer class="foot"><small>Signed in as ${who==='coach'?esc(boss)+(Cloud.head()?', head coach':', coach'):esc(Cloud.email())}</small><button class="quiet" data-a="out">Sign out</button></footer>`:'');
+  $('#app').innerHTML=h+(['coach','client','new','asked'].includes(who)&&['overview','more','me'].includes(r)?`<footer class="foot"><small>Signed in as ${who==='coach'?esc(boss)+(Cloud.head()?', head coach':', coach'):esc(Cloud.email())}</small><a class="btn quiet" href="#help">Help</a><button class="quiet" data-a="out">Sign out</button></footer>`:'');
   if($('#show'))slideshow($('#show'));
   const C=['coach','local'].includes(who)&&(who==='coach'||role==='coach'||role==='me'),M=who==='client'||guest;
   const T=C?[['overview','Home','home'],['players','Players','players'],['+','Add','add'],['schedule','Schedule','schedule'],['more','More','more']]:M?[['me','Home','home'],['pricing','Pay','prices'],['training','Training','ball']]:[['home','Home','home'],['pricing','Prices','prices'],['training','Training','ball'],Cloud.on?['signin','Sign in','signin']:['overview','Coach','signin']];

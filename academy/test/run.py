@@ -164,7 +164,7 @@ with sync_playwright() as pw:
     ok('weekly lessons and history come in',sorted(d)==['Ivy Chen','Lena Ortiz','Omar and June'] and len(I['log'])==2 and len(I['slots'])==1 and I['slots'][0]['court']=='Court 4' and d['Lena Ortiz']['extra'][0]['mins']==90 and d['Lena Ortiz']['used']==2,d)
     s.click('[data-a=undo]');s.wait_for_timeout(300);ok('upload can be undone',len(db(p)['coaches/u2/players'])==2)
     # pasted names
-    s.goto(URL+'#add');s.wait_for_timeout(150);s.fill('#cpaste','Nia Cole\nBo Park, bo@example.com');s.click('[data-a=readpaste]');s.wait_for_timeout(200);ok('pasted names are read','2 names' in txt(s) and 'bo@example.com' in txt(s));s.click('[data-a=notnow]');ok('can start over','Choose a file' in txt(s))
+    s.goto(URL+'#add');s.wait_for_timeout(150);s.fill('#cpaste','Nia Cole\nBo Park, bo@example.com');s.click('[data-a=readpaste]');s.wait_for_timeout(200);ok('pasted names are read','2 names' in txt(s) and 'bo@example.com' in txt(s));s.click('[data-a=notnow]');ok('can start over','Choose my spreadsheet' in txt(s))
     # that coach's own clients
     s.goto(URL+'#more');s.wait_for_timeout(200);shot(s,'38-more');ok('no coach list for other coaches','Other coaches' not in txt(s))
     c2=ctx(b);g=page(c2,'');g.evaluate("d=>localStorage.setItem('fakeDB',d)",p.evaluate('localStorage.fakeDB'));g.goto(URL+'#with-u2');g.reload();g.wait_for_timeout(300);login(g,PAT);g.wait_for_timeout(400);ok("coach's link opens their client's page",'Hi, Lena' in txt(g),txt(g));shot(g,'39-their-client')
@@ -177,5 +177,9 @@ with sync_playwright() as pw:
     c=ctx(b,False);p=page(c,'#overview');ok('works with logins off','sample players' in txt(p) and 'Sign out' not in txt(p));c.close()
     c=ctx(b,phone=False);p=page(c,'#overview',COACH);p.wait_for_timeout(300);ok('computer has the bar on top',p.is_visible('.tabs') and not p.is_visible('#dock'))
     if SHOTS:p.screenshot(path=SHOTS+'/13-desktop-empty.png')
+    # help tab and the import page
+    c=ctx(b,cloud=False);p=page(c,'#add');ok('import page offers all three',all(x in txt(p) for x in ['Choose my spreadsheet','Choose my Google file','Choose my Apple file']),txt(p));shot(p,'import')
+    p.click('.pick a[href="#help"]');p.wait_for_timeout(300);ok('help tab opens',p.inner_text('h1')=='Help');p.click('summary:has-text("renew a package")');ok('answer shows','Tap Renew' in txt(p));shot(p,'help');c.close()
+    c=ctx(b);p=page(c,'#help');ok('visitors get client help only','How do I sign in?' in txt(p) and 'renew a package' not in txt(p));c.close()
     b.close()
 print('\n%d checks, %d problems'%(n,len(errs)));sys.exit(bool(errs))

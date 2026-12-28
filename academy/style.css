@@ -162,3 +162,4 @@ fieldset{display:grid;gap:12px;margin:0;padding:12px 14px 14px;border:1px solid 
 .recap{display:grid;gap:8px;padding:16px;overflow-wrap:anywhere}.recap .say{font-size:16px;white-space:pre-line}.recap h3{margin-top:8px;color:var(--dim);font-size:13px;font-weight:500}.recap ul{display:grid;gap:8px}.recap li{position:relative;padding-left:20px;white-space:pre-line}.recap li::before{content:"";position:absolute;left:3px;top:8px;width:7px;height:7px;border-radius:50%;background:var(--ball)}.recap li small{display:block}
 .month.old{margin:0;border-top:1px solid #21262d}.box>header+.month.old{border-top:0}.month.old[open] summary{border-bottom:0}.month.old .recap{padding-top:0}.month.old .end{padding-top:0}
 .mid{min-height:150px}.doing .btn{min-height:48px;padding:0 8px}
+.pick a{flex:none;border-radius:22px}.pick a[aria-current]{background:var(--ink);border-color:var(--ink);color:#0d1117}
