@@ -10,7 +10,7 @@
     if(b){const x=Object.assign(document.createElement('button'),{textContent:b,className:'dark',onclick:fn});box.append(x)}};
   function enter(){
     if(open)return;open=true;box.remove();document.documentElement.classList.remove('locked');
-    const s=document.createElement('script');s.src='script.js?v=12';document.body.append(s);
+    const s=document.createElement('script');s.src='script.js?v=13';document.body.append(s);
     document.getElementById('lockit').onclick=async()=>{if(dash){await Promise.race([dash.sync(),new Promise(r=>setTimeout(r,3000))]);dash.stop()}put(OK,null);put(ACAD,null);put(WORK,null);PASS.set('');if(stop)stop();try{if(auth)await au.signOut(auth)}catch(e){}location.reload()};
   }
   function signIn(){

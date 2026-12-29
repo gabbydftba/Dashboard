@@ -259,7 +259,8 @@ function render(){
   else tb.append(el('p',{className:'none',textContent:feeds.posts.error?"Tumblr didn't load. Tap to try again.":feeds.posts.loaded?'No picture posts yet.':'Loading your Tumblr…'}));
   cards.push(floatWin('My Tumblr','',tb,state.lists.length+1,()=>openTumblr('posts')));
   cards.unshift(nextFive());const tiles=workTiles();if(tiles)cards.splice(n,0,tiles); /* after the first full row, both from work.js */
-  document.querySelectorAll('#board .slot:not(#insta),#work').forEach(s=>s.remove());$('insta').before(...cards); /* the Instagram box stays put so it doesn't reload */
+  const swiped=$('work')?$('work').scrollLeft:0;
+  document.querySelectorAll('#board .slot:not(#insta),#work').forEach(s=>s.remove());$('insta').before(...cards);if(tiles)tiles.scrollLeft=swiped; /* the Instagram box stays put so it doesn't reload */
   if(focus){const f=document.querySelector(`[data-k="${CSS.escape(focus)}"]`);if(f)f.focus({preventScroll:true})}
 }
 

@@ -78,5 +78,5 @@ Real people sign in here with their Gmail. Their accounts and lesson history liv
 - `work.js` draws "My next 5" and a square per Google Doc, Sheet or Slides file edited in the last 30 days. She signs in with Gmail and the page reads Google directly. No scripts to paste: she couldn't do that, so don't bring it back.
 - The Drive and Sheets APIs must be on in the Firebase project. Google's pass lasts an hour, and Update gets a new one. The last copy is in `meta/work`.
 - The dashboard login asks for the extra permissions only on a device where they already worked, so a Google problem can't lock her out.
-- Next 5 means the first five rows in the sheet that aren't Done or Waiting. A file whose name starts with ARCHIVE is left out.
+- Next 5 means the first five rows in the sheet that aren't Done or Waiting. A file whose name starts with ARCHIVE is left out. The squares are two rows that swipe sideways, because she asked for that.
 - Tumblr is checked every two minutes, Instagram's box reopens every five. Run `python3 academy/test/work.py` after changing any of it.
