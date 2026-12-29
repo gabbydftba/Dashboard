@@ -21,7 +21,7 @@
   function lessons(){
     if(stop)return;const arr=v=>Array.isArray(v)?v:[],n=new Date(),d=new Date(n.getFullYear(),n.getMonth(),n.getDate()-2),from=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
     stop=fs.onSnapshot(fs.collection(db,'players'),s=>{
-      put(ACAD,JSON.stringify(s.docs.map(x=>x.data()).map(p=>({name:String(p.name||'').slice(0,80),start:p.start||'',slots:arr(p.slots),extra:arr(p.extra).filter(x=>x&&x.date>=from),skip:arr(p.skip).filter(x=>x>=from),log:arr(p.log).filter(x=>x&&x.date).map(x=>x.date+(x.time?'T'+x.time:'')).filter(x=>x>=from)}))));
+      put(ACAD,JSON.stringify(s.docs.map(x=>x.data()).filter(p=>!p.duo/* shares someone's schedule, listed there */).map(p=>({name:String(p.name||'').slice(0,80),start:p.start||'',slots:arr(p.slots),extra:arr(p.extra).filter(x=>x&&x.date>=from),skip:arr(p.skip).filter(x=>x>=from),log:arr(p.log).filter(x=>x&&x.date).map(x=>x.date+(x.time?'T'+x.time:'')).filter(x=>x>=from)}))));
       dispatchEvent(new Event('academy'));
     },e=>{stop=null;console.warn(e)});
   }

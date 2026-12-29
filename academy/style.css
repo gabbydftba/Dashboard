@@ -173,3 +173,11 @@ h1{overflow-wrap:anywhere}
 .cal button:disabled{border-color:transparent;background:none;color:var(--dim);opacity:.45;font-weight:400}.cal [aria-pressed=true],.times [aria-pressed=true]{background:var(--ball);border-color:var(--ball);color:#0d1117}
 .times{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}.times button{min-height:48px;font-size:16px}
 .days{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}dialog .go:disabled{opacity:.5}#book{display:grid;gap:16px}
+
+/* homework picker */
+#hwlist{max-height:46dvh;overflow-y:auto;overscroll-behavior:contain}#hwpick{margin:0}
+#hwlist h3{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;margin:0;padding:10px 14px;background:var(--hi);font-size:15px}#hwlist h3 i{width:10px;height:10px;border-radius:50%;background:var(--c)}#hwlist h3 small{margin-left:auto;font-weight:400}
+.hwrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:4px 14px;border-top:1px solid #21262d}.hwrow label{flex:1;display:flex;align-items:center;gap:12px;min-width:0;min-height:52px;margin:0;font-weight:400;cursor:pointer}.hwrow label span{min-width:0}.hwrow small{display:block}
+.hwrow input,.fit input{flex:none;width:22px;height:22px;min-height:0;margin:0}.hwrow>a,.hwrow summary{padding:12px 0;font-size:14px;color:var(--link,#58a6ff);cursor:pointer;list-style:none}.hwrow summary::-webkit-details-marker{display:none}.hwrow details[open]{flex-basis:100%}
+.hwrow ol,.how ol{margin:0 0 10px;padding-left:22px}.hwrow li,.how li,.bul .how li{padding:3px 0;border:0}.bul .how li::before{display:none}.how summary{cursor:pointer}
+.fit{display:flex;align-items:center;gap:10px;font-weight:400}

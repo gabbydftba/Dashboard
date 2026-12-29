@@ -25,6 +25,11 @@ Real people sign in here with their Gmail. Their accounts and lesson history liv
 - She is prompted after every 4 lessons (`EVERY`), when she logs one and on Home. `told` is how many lessons were logged at the last recap.
 - Lesson notes and updates from before this still show to clients until she taps Hide old notes or Delete.
 
+## Two people, one package (the coach asked for this, keep it)
+- A pair like "Ann and Bo" is one player that holds the package, schedule and lesson dates. `split` gives each person a page with `duo` set to that player's id, for their own notes, scores, goals, homework, recaps and login. `share()` copies the shared parts to them on every save.
+- Loop over `solo()` for lessons and packages, `people()` for anything personal. `S.players` has both, so using it for lessons counts them twice. `lock.js` at the root skips anyone with `duo` for the same reason.
+- Run `python3 academy/test/homework.py` and `python3 academy/test/duo.py` too before a push.
+
 ## Prices and paying
 - Prices live in `site/prices` (public) and start from `PRICES` in `data.js`. The coach's Venmo and Zelle live in `site/pay` and never go in this repo.
 - She asked for plain links only. The Venmo and Zelle buttons (`payLinks()`) open those companies' own sites, and that is all. Don't fill in amounts, track payments, add "I paid" steps, or connect a payment service. She adds lessons herself with Renew.
