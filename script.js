@@ -329,25 +329,40 @@ function parse(html,url,photo){
   return{img,thumb,url:web(url)||'https://'+BLOG+'.tumblr.com/',text:d.body.textContent.replace(/^[\s:]+/,'').replace(/\s+/g,' ').trim().slice(0,240)};
 }
 function script(src){return new Promise((ok,no)=>{const s=el('script',{src});const t=setTimeout(()=>{s.remove();no()},15000);s.onload=()=>{clearTimeout(t);s.remove();ok()};s.onerror=()=>{clearTimeout(t);s.remove();no()};document.head.append(s)})}
+async function page(kind,start){
+  if(kind==='posts'){
+    window.tumblr_api_read=null;await script(`https://${BLOG}.tumblr.com/api/read/json?num=20&start=${start}&_=${Date.now()}`);
+    const r=window.tumblr_api_read;if(!r||!Array.isArray(r.posts))throw 0;
+    return{end:!r.posts.length||start+r.posts.length>=+r['posts-total'],items:r.posts.map(p=>parse([p['regular-title'],p['regular-body'],p['photo-caption'],p['quote-text'],p['link-text'],p['video-caption'],p['audio-caption']].filter(Boolean).join(' '),p.url,p['photo-url-500']))};
+  }
+  let r=null;window.gabbyLikes=x=>r=x;
+  await script(`https://api.tumblr.com/v2/blog/${BLOG}.tumblr.com/likes?limit=20&offset=${start}&api_key=${encodeURIComponent(state.key)}&jsonp=gabbyLikes&_=${Date.now()}`);
+  const a=r&&r.response&&r.response.liked_posts;if(!Array.isArray(a))throw 0;
+  return{end:!a.length,items:a.map(p=>parse([p.title,p.body,p.caption,p.text].filter(Boolean).join(' '),p.post_url,p.photos&&p.photos[0]&&p.photos[0].original_size&&p.photos[0].original_size.url))};
+}
+const drawFeed=kind=>{if(openId==='tumblr:'+kind)openTumblr(kind);else if(!$('dlg').open)render()};
 async function load(kind){
   const f=feeds[kind];if(f.busy)return;f.busy=true;f.error=false;
-  try{
-    if(kind==='posts'){
-      window.tumblr_api_read=null;await script(`https://${BLOG}.tumblr.com/api/read/json?num=20&start=${f.start}`);
-      const r=window.tumblr_api_read;if(!r||!Array.isArray(r.posts))throw 0;
-      f.items.push(...r.posts.map(p=>parse([p['regular-title'],p['regular-body'],p['photo-caption'],p['quote-text'],p['link-text'],p['video-caption'],p['audio-caption']].filter(Boolean).join(' '),p.url,p['photo-url-500'])));
-      f.start+=r.posts.length;f.end=!r.posts.length||f.start>=+r['posts-total'];
-    }else{
-      let r=null;window.gabbyLikes=x=>r=x;
-      await script(`https://api.tumblr.com/v2/blog/${BLOG}.tumblr.com/likes?limit=20&offset=${f.start}&api_key=${encodeURIComponent(state.key)}&jsonp=gabbyLikes`);
-      const a=r&&r.response&&r.response.liked_posts;if(!Array.isArray(a))throw 0;
-      f.items.push(...a.map(p=>parse([p.title,p.body,p.caption,p.text].filter(Boolean).join(' '),p.post_url,p.photos&&p.photos[0]&&p.photos[0].original_size&&p.photos[0].original_size.url)));
-      f.start+=a.length;f.end=!a.length;
-    }
-    f.loaded=true;
-  }catch(e){f.error=true}
-  f.busy=false;if(openId==='tumblr:'+kind)openTumblr(kind);else if(!$('dlg').open)render();
+  try{const p=await page(kind,f.start);f.items.push(...p.items);f.start+=p.items.length;f.end=p.end;f.loaded=true}catch(e){f.error=true}
+  f.busy=false;drawFeed(kind);
 }
+/* New posts show up by themselves: Tumblr is asked again every two minutes and whenever she comes back to the page */
+async function freshen(kind){
+  const f=feeds[kind];if(f.busy)return;if(!f.loaded)return kind==='posts'?load(kind):undefined;f.busy=true;let changed=false;
+  try{const p=await page(kind,0),n=p.items.length;
+    if(JSON.stringify(p.items)!==JSON.stringify(f.items.slice(0,n))){
+      /* pages she already opened with Load more stay */
+      const more=f.items.length>20,have=new Set(p.items.map(x=>x.url));
+      f.items=more?[...p.items,...f.items.slice(20).filter(x=>!have.has(x.url))]:p.items;f.start=f.items.length;if(!more)f.end=p.end;changed=true}
+  }catch(e){}
+  f.busy=false;if(changed)drawFeed(kind);
+}
+/* Instagram's box is Instagram's own page, so it is opened again to get new posts, but never while she is using it */
+let instaAt=Date.now();
+function freshInsta(){const f=document.querySelector('#insta iframe');if(document.activeElement===f||f.matches(':hover'))return;instaAt=Date.now();f.replaceWith(f.cloneNode())}
+let feedAt=Date.now();
+function freshFeeds(){if(document.hidden)return;if(Date.now()-feedAt>=115000){feedAt=Date.now();freshen('posts');freshen('likes')}if(Date.now()-instaAt>=290000)freshInsta()}
+setInterval(freshFeeds,30000);document.addEventListener('visibilitychange',freshFeeds);
 function openTumblr(kind){
   openId='tumblr:'+kind;const f=feeds[kind],out=[];
   const b=(k,t)=>el('button',{textContent:t,'aria-pressed':String(k===kind),onclick:()=>openTumblr(k)});

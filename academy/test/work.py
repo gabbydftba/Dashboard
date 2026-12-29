@@ -1,6 +1,7 @@
-"""Next 5 and Google files:  python3 academy/test/work.py   Runs the real bridge.gs against made-up Google services."""
+"""Next 5, Google files and feeds:  python3 academy/test/work.py   Google, Tumblr and Instagram are stand-ins, never real data."""
 from playwright.sync_api import sync_playwright
-import http.server,threading,functools,json,os,subprocess,sys
+from urllib.parse import urlparse,parse_qs,unquote
+import http.server,threading,functools,json,os,sys,datetime
 ROOT=os.path.abspath(os.path.join(os.path.dirname(__file__),'../..'));SHOTS=sys.argv[1] if len(sys.argv)>1 else ''
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(s,*a):pass
@@ -8,65 +9,66 @@ srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,director
 URL='http://127.0.0.1:%d/'%srv.server_port;errs=[]
 def ok(n,c,i=''):
     print(('ok   ' if c else 'FAIL ')+n+('' if c else '  '+str(i)[:500]));c or errs.append(n)
-G=r'''
-const rl=require('readline').createInterface({input:process.stdin}),D=Date.now(),day=864e5;
-let rows=[['Task','Owner','Date started','Due','Status','Notes','Link'],['Make an app','Claude','','','To do','',''],['Old thing','Gabby','','Dec 1, 2026','Done','',''],['Late thing','Gabby','','Dec 2, 2020','To do','',''],['Paused thing','Claude','','','Waiting','',''],['Three','Gabby','','Jan 5, 2099','Ready','',''],['Four','Gabby','','','To do','',''],['Five','Gabby','','','To do','',''],['Six','Gabby','','','To do','','']];
-const F=(n,k,d)=>({getName:()=>n,getMimeType:()=>'application/vnd.google-apps.'+k,getUrl:()=>'https://docs.google.com/x/'+encodeURIComponent(n),getLastUpdated:()=>new Date(D-d*day)});
-const drive=[F('Older doc','document',9),F('ARCHIVE - Old plan','document',0),F('Business Handbook 2027 (LIVE)','document',0),F('Job Search','spreadsheet',1),F('Marketing Portfolio','presentation',3)];
-global.SpreadsheetApp={flush(){},getActive:()=>({getUrl:()=>'https://docs.google.com/spreadsheets/d/T/edit',getSheets:()=>[{getDataRange:()=>({getDisplayValues:()=>rows.map(r=>r.slice())}),getRange:(r,c)=>({setValue:v=>{rows[r-1][c-1]=v}})}]})};
-global.DriveApp={searchFiles:q=>{if(/modifiedDate/.test(q)&&!/'me' in owners/.test(q))throw Error(q);let i=0;return{hasNext:()=>i<drive.length,next:()=>drive[i++]}}};
-global.Session={getEffectiveUser:()=>({getEmail:()=>'Coach@example.com'})};global.LockService={getScriptLock:()=>({waitLock(){},releaseLock(){}})};
-global.UrlFetchApp={fetch:(u,o)=>{const t=JSON.parse(o.payload).idToken,m=/^tok-(.+)$/.exec(t);return{getResponseCode:()=>m?200:400,getContentText:()=>JSON.stringify({users:[{email:m&&m[1],emailVerified:true,providerUserInfo:[{providerId:'google.com'}]}]})}}};
-global.ContentService={MimeType:{JSON:1},createTextOutput:t=>({t,setMimeType(){return this}})};
-const run=(0,eval)(require('fs').readFileSync(process.argv[1],'utf8')+'\n;doPost');
-rl.on('line',l=>{const m=JSON.parse(l);if(m.move)rows.splice(1,0,['New top','Gabby','','','To do','','']);console.log(m.move?'{}':m.rows?JSON.stringify(rows):run({postData:{contents:m.body}}).t)});
-'''
-node=subprocess.Popen(['node','-e',G,ROOT+'/bridge.gs'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
-def gs(**m):node.stdin.write(json.dumps(m)+'\n');node.stdin.flush();return node.stdout.readline()
-ok('a stranger gets nothing',json.loads(gs(body=json.dumps({'token':'tok-other@example.com'})))=={'error':'account'})
-ok('no sign-in gets nothing',json.loads(gs(body='{}'))=={'error':'account'});ok('a bad sign-in gets nothing',json.loads(gs(body='{"token":"x"}'))=={'error':'account'})
-BR='https://script.google.com/macros/s/AKtest_1-2/exec';net={'up':True}
+rows=[['Task','Owner','Date started','Due','Status','Notes'],['Make an app','Claude','','','To do'],['Old thing','Gabby','','Dec 1, 2026','Done'],['Late thing','Gabby','','Dec 2, 2020','To do'],['Paused thing','Claude','','','Waiting'],['Three','Gabby','','Jan 5, 2099','Ready'],['Four','Gabby','','','To do'],['Five','Gabby','','','To do'],['Six','Gabby','','','To do']]
+ago=lambda d:(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=d)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+F=lambda n,k,d:{'id':n,'name':n,'mimeType':'application/vnd.google-apps.'+k,'webViewLink':'https://docs.google.com/x/'+n.replace(' ','-'),'modifiedTime':ago(d)}
+drive=[F('ARCHIVE - Old plan','document',0),F('Business Handbook 2027 (LIVE)','document',0),F('Job Search','spreadsheet',1),F('Marketing Portfolio','presentation',3),F('Older doc','document',9)]
+G={'mode':'ok','bad':[]};posts=[{'url':'https://g.tumblr.com/1','regular-title':'First post'}];seen={'insta':0}
+def google(r):
+    q=r.request;u=urlparse(q.url);cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET,PUT'}
+    J=lambda o,s=200:r.fulfill(status=s,body=json.dumps(o),content_type='application/json',headers=cors)
+    if q.method=='OPTIONS':return J({})
+    if G['mode']=='off':return r.abort()
+    if G['mode']=='enable':return J({'error':{'status':'PERMISSION_DENIED','details':[{'reason':'SERVICE_DISABLED'}]}},403)
+    if q.headers.get('authorization')!='Bearer pass' or G['mode']=='401':return J({'error':{}},401)
+    if 'drive/v3' in u.path:
+        s=parse_qs(u.query)['q'][0]
+        if "'me' in owners" not in s or 'trashed = false' not in s:G['bad'].append(s)
+        return J({'files':[F('Gabby To Do List','spreadsheet',0)] if 'To Do List' in s else drive})
+    p=unquote(u.path)
+    if q.method=='PUT':
+        c=p.split('!')[1];assert c[0]=='E';rows[int(c[1:])-1][4]=json.loads(q.post_data)['values'][0][0];return J({})
+    return J({'values':rows}) if '/values/' in p else J({'sheets':[{'properties':{'title':"To do"}}]})
+ME={'uid':'c1','email':'coach@example.com'}
 def dev(b,w=390,h=844):
-    c=b.new_context(viewport={'width':w,'height':h},permissions=['clipboard-read','clipboard-write'],reduced_motion='reduce')
+    c=b.new_context(viewport={'width':w,'height':h},reduced_motion='reduce')
     def ext(r):
         u=r.request.url
-        if u==BR:
-            if not net['up']:return r.abort()
-            assert r.request.method=='POST' and r.request.headers['content-type']=='text/plain'
-            return r.fulfill(body=gs(body=r.request.post_data),content_type='application/json',headers={'Access-Control-Allow-Origin':'*'})
-        if u.startswith(URL):return r.fulfill(body="const CLOUD={apiKey:'PUBLICKEY'}",content_type='text/javascript') if '/config.js' in u else r.continue_()
+        if 'googleapis.com/drive' in u or 'sheets.googleapis' in u:return google(r)
+        if 'tumblr.com/api/read' in u:return r.fulfill(body='var tumblr_api_read='+json.dumps({'posts':posts,'posts-total':len(posts)}),content_type='text/javascript')
+        if 'instagram.com' in u:seen['insta']+=1;return r.fulfill(body='<p>feed</p>',content_type='text/html')
+        if u.startswith(URL):return r.fulfill(body="const CLOUD={projectId:'demo'}",content_type='text/javascript') if '/config.js' in u else r.continue_()
         if 'firebasejs' in u:return r.fulfill(path=ROOT+'/academy/test/fake/'+u.split('/')[-1],content_type='text/javascript')
         r.abort()
     c.route('**/*',ext);p=c.new_page();p.on('pageerror',lambda e:(print('JS',e),errs.append(str(e))))
-    p.add_init_script("try{sessionStorage.getItem('was')||sessionStorage.setItem('fakeUser',%s)}catch(e){}"%json.dumps(json.dumps({'uid':'c1','email':'coach@example.com'})));p.add_init_script("try{sessionStorage.setItem('was','1')}catch(e){}");return p
-five=lambda p:p.evaluate("[...document.querySelectorAll('#board .slot')][0].querySelectorAll('.line').length?[...[...document.querySelectorAll('#board .slot')][0].querySelectorAll('.line span')].map(x=>x.firstChild.textContent):[]")
+    p.add_init_script("try{if(!sessionStorage.was){sessionStorage.setItem('fakeUser',%s);sessionStorage.was=1}}catch(e){}"%json.dumps(json.dumps(ME)));return p
+five=lambda p:p.evaluate("[...document.querySelector('#board .slot').querySelectorAll('.line span')].map(x=>x.firstChild.textContent)")
+card=lambda p:p.locator('#board .slot').first
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path='/usr/bin/google-chrome' if os.path.exists('/usr/bin/google-chrome') else None,args=['--no-sandbox'])
-    p=dev(b);p.goto(URL);p.wait_for_selector('#board .slot >> nth=1');p.wait_for_timeout(900)
-    first=p.locator('#board .slot').first;ok('offers to connect',"Tap to connect" in first.inner_text(),first.inner_text())
-    if SHOTS:p.screenshot(path=SHOTS+'/a.png')
-    first.locator('.head button').click();p.get_by_text('Copy the code').last.click();p.wait_for_timeout(400)
-    code=p.evaluate('navigator.clipboard.readText()');ok('copies the code with the key filled in',"KEY = 'PUBLICKEY'" in code and 'doPost' in code and 'DASHBOARD_KEY' not in code)
+    p=dev(b);p.clock.install();p.goto(URL);p.wait_for_selector('#board .slot >> nth=1');p.wait_for_timeout(1200);p.clock.run_for(1500)
+    ok('offers Gmail','sign in with your Gmail' in card(p).inner_text(),card(p).inner_text());card(p).locator('.head button').click()
+    ok('link turns on both services','drive.googleapis.com,sheets.googleapis.com&project=demo' in p.locator('#dlg li a').get_attribute('href'))
     if SHOTS:p.screenshot(path=SHOTS+'/b.png')
-    p.fill('#bridge','https://evil.example/exec');p.click('#dlg form button');ok('refuses another address','needs to be the Web app URL' in p.inner_text('#dlg'))
-    p.fill('#bridge',BR);p.click('#dlg form button');p.wait_for_timeout(900)
-    ok('next five in order, no done or waiting',five(p)==['Make an app','Late thing','Three','Four','Five'],five(p))
-    t=first.inner_text();ok('due notes','Was due Dec 2, 2020' in t and 'Due Jan 5, 2099' in t and 'Claude does this one' in t,t)
-    names=p.locator('#work .tile b').all_inner_texts();ok('files newest first, archive left out',names==['Business Handbook 2027 (LIVE)','Job Search','Marketing Portfolio','Older doc'],names)
-    ok('files open in Google',p.locator('#work a').first.get_attribute('href').startswith('https://docs.google.com/'))
-    ok('phone order: to-dos, then files',p.evaluate("document.querySelector('#board').children[1].id")=='work');ok('no sideways scroll',p.evaluate('document.documentElement.scrollWidth<=innerWidth'))
-    if SHOTS:
-        for th in ['leopard','y2k','planner','scrapbook']:
-            p.evaluate("t=>{state.theme=t;applyTheme()}",th);first.scroll_into_view_if_needed();p.wait_for_timeout(200);p.screenshot(path=SHOTS+'/p-%s.png'%th,full_page=False,clip=None)
-        p.evaluate("()=>{state.theme='leopard';applyTheme()}")
-    gs(move=1);p.locator('#board .slot').first.locator('input').first.click();p.wait_for_timeout(700)
-    rows=json.loads(gs(rows=1));ok('ticks the right row even if the sheet moved',[r[4] for r in rows if r[0] in('New top','Make an app')]==['To do','Done'],rows[:3])
-    ok('the next one moves up',five(p)==['New top','Late thing','Three','Four','Five'],five(p))
-    p.locator('#toast button').click();p.wait_for_timeout(700);ok('undo',json.loads(gs(rows=1))[2][4]=='To do')
-    q=p.context.new_page();q.add_init_script("sessionStorage.setItem('fakeUser',%s)"%json.dumps(json.dumps({'uid':'c1','email':'coach@example.com'})));q.goto(URL);q.wait_for_selector('#work .tile');ok('there on the next visit, no setup',five(q)[0]=='New top');q.close()
-    net['up']=False;p.reload();p.wait_for_selector('#work .tile');p.wait_for_timeout(900);ok('offline shows the last copy and says so',len(five(p))==5 and 'last copy' in p.locator('#board .slot').first.inner_text());net['up']=True
-    p.click('#lockit');p.wait_for_timeout(1200);ok('lock clears it from the device',p.evaluate("localStorage['gabby-p-work']")is None)
-    if SHOTS:
-        d=dev(b,1240,1000);d.goto(URL);d.evaluate("u=>localStorage.setItem('fakeDB',JSON.stringify({meta:{google:{url:u}}}))",BR);d.reload();d.wait_for_selector('#work .tile');d.wait_for_timeout(500);d.screenshot(path=SHOTS+'/desk.png',full_page=True)
+    go=p.locator('#dlg .foot button').first;G['mode']='enable';go.click();p.wait_for_timeout(600);ok('says what to switch on','Do step 1' in p.inner_text('#dlg'),p.inner_text('#dlg'))
+    ok('not remembered until it works',p.evaluate("localStorage['gabby-p-gmail']")is None)
+    G['mode']='ok';p.evaluate("window.POPUP='auth/user-mismatch'");go.click();p.wait_for_timeout(300);ok('wrong Gmail','same Gmail' in p.inner_text('#dlg'))
+    p.evaluate("window.POPUP=null");go.click();p.wait_for_timeout(900)
+    ok('next five in order',five(p)==['Make an app','Late thing','Three','Four','Five'],five(p));t=card(p).inner_text();ok('due notes','Was due Dec 2, 2020' in t and 'Claude does this one' in t,t)
+    n=p.locator('#work .tile b').all_inner_texts();ok('files, archive left out',n==['Business Handbook 2027 (LIVE)','Job Search','Marketing Portfolio','Older doc'],n);ok('only her own files asked for',not G['bad'],G['bad'])
+    ok('no sideways scroll',p.evaluate('document.documentElement.scrollWidth<=innerWidth'))
+    if SHOTS:p.screenshot(path=SHOTS+'/c.png')
+    rows.insert(1,['New top','Gabby','','','To do']);card(p).locator('input').first.click();p.wait_for_timeout(900);ok('ticks the right row after the sheet moved',[r[4] for r in rows[1:3]]==['To do','Done'],rows[:3]);ok('next one moves up',five(p)[0]=='New top',five(p))
+    p.locator('#toast button').click();p.wait_for_timeout(900);ok('undo',rows[2][4]=='To do')
+    rows.insert(1,['From Claude','Gabby','','','To do']);p.clock.run_for(61000);p.wait_for_timeout(700);ok('sheet changes appear by themselves',five(p)[0]=='From Claude',five(p))
+    posts.insert(0,{'url':'https://g.tumblr.com/2','regular-title':'Second post'});i0=seen['insta'];[(p.clock.run_for(5000),p.wait_for_timeout(40)) for _ in range(28)];p.wait_for_timeout(500)
+    ok('new Tumblr post appears by itself',p.evaluate("feeds.posts.items.map(x=>x.text)")==['Second post','First post'],p.evaluate("feeds.posts.items"))
+    p.mouse.move(2,2);p.locator('#insta').scroll_into_view_if_needed();p.clock.run_for(200000);p.wait_for_timeout(700);ok('Instagram box reopens',seen['insta']>i0,seen)
+    p.evaluate('scrollTo(0,0)');p.clock.run_for(56*60000);p.wait_for_timeout(700);ok('after an hour: last copy and Update','Update' in card(p).inner_text() and len(five(p))==5,card(p).inner_text())
+    if SHOTS:p.screenshot(path=SHOTS+'/d.png')
+    db=p.evaluate('localStorage.fakeDB');q=dev(b);q.goto(URL);q.evaluate("d=>localStorage.setItem('fakeDB',d)",db);q.reload();q.wait_for_selector('#work .tile');ok('another device shows the list without connecting',five(q)[0]=='From Claude')
+    rows.insert(1,['Newest','Gabby','','','To do']);card(p).get_by_text('Update').click();p.wait_for_timeout(900);ok('Update refreshes',five(p)[0]=='Newest' and 'Update' not in card(p).inner_text(),five(p))
+    p.click('#lockit');p.wait_for_timeout(300);p.clock.run_for(4000);p.wait_for_timeout(900);ok('lock clears it',p.evaluate("[localStorage['gabby-p-work'],sessionStorage['gabby-p-gmail']].every(x=>x==null)"))
+    p.evaluate("u=>window.NEXT=u",ME);p.click('#lock button');p.wait_for_selector('#work .tile');p.wait_for_timeout(900);ok('signing in again with Gmail fills the lists, no extra tap',five(p)[0]=='Newest' and p.evaluate('ASKED.length')==2 and 'Update' not in card(p).inner_text(),card(p).inner_text())
     b.close()
-node.kill();print(len(errs),'problems');raise SystemExit(bool(errs))
+print(len(errs),'problems');raise SystemExit(bool(errs))

@@ -181,3 +181,4 @@ body[data-theme=planner]{font-family:Outfit,system-ui,sans-serif;font-size:16px}
 .paper.slides{background:linear-gradient(#e2a11c 0 0) 50% 32%/52% 10px no-repeat,linear-gradient(#ecd6a3 0 0) 50% 58%/34% 7px no-repeat,#fff;box-shadow:inset 0 0 0 9px #fbeecb}
 [data-theme=y2k] #work .tile{border-radius:8px}[data-theme=scrapbook] #work .tile{border-radius:3px}[data-theme=scrapbook] #work .paper,[data-theme=y2k] #work .paper{border-radius:3px}
 @media(max-width:639px){#work{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.asof{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}.asof small{color:var(--mute)}
