@@ -73,3 +73,9 @@ Real people sign in here with their Gmail. Their accounts and lesson history liv
 - Site: `git revert` the bad commit and push. Data isn't affected.
 - Data: Players > Go back to an earlier day. It never deletes anyone and keeps logins connected.
 - Personal dashboard files at the repo root belong to a different project. Leave them alone. Its lock (`lock.js`) uses this site's `config.js` and the coach login, and `sync.js` keeps her lists the same on every device through `meta/lists` (`meta/dash` is an old backup, only read once to start it). Run `python3 academy/test/dash.py` after changing either. It also reads `players` to show her upcoming lessons on the dashboard (`academyOn()` in the root `script.js` follows the same rules as `on()` in `app.js`), so change both together. It never writes to players.
+
+## Dashboard: next 5 and Google files (Gabby asked for this, keep it)
+- `work.js` draws "My next 5" and a square per Google Doc, Sheet or Slides file edited in the last 30 days. `bridge.gs` is the Apps Script she pasted into her To Do List sheet, so a change to it does nothing until she pastes it again and deploys a new version.
+- The connector address lives in `meta/google`. The connector checks her Firebase sign-in with Google on every call. Never put the address, file names or links in this repo.
+- Next 5 means the first five rows in the sheet that aren't Done or Waiting. A file whose name starts with ARCHIVE is left out.
+- Run `python3 academy/test/work.py` after changing any of it.
