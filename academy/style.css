@@ -181,3 +181,5 @@ h1{overflow-wrap:anywhere}
 .hwrow input,.fit input{flex:none;width:22px;height:22px;min-height:0;margin:0}.hwrow>a,.hwrow summary{padding:12px 0;font-size:14px;color:var(--link,#58a6ff);cursor:pointer;list-style:none}.hwrow summary::-webkit-details-marker{display:none}.hwrow details[open]{flex-basis:100%}
 .hwrow ol,.how ol{margin:0 0 10px;padding-left:22px}.hwrow li,.how li,.bul .how li{padding:3px 0;border:0}.bul .how li::before{display:none}.how summary{cursor:pointer}
 .fit{display:flex;align-items:center;gap:10px;font-weight:400}
+/* picking people */
+.who2{max-height:34dvh;overflow-y:auto}.who2 .tick{padding:8px 14px;margin:0;font-weight:400;min-height:48px;border-top:1px solid #21262d;cursor:pointer}.who2 .tick:first-child{border-top:0}.who2 small{display:block}.with>summary{padding:12px 0;color:var(--link,#58a6ff);cursor:pointer}.with>small{display:block;margin-top:8px}#howmany[hidden]{display:none}

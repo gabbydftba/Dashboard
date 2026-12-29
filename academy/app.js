@@ -31,6 +31,7 @@ function rate(o){o=o||{};const u=String(o.utr??'').trim(),a=String(o.alta??'').t
   return{utr:/^\d{1,2}(\.\d{1,2})?$/.test(u)&&+u>=1&&+u<=16.5?u:'',alta:/^(AA|A|B|C)([1-9]|10)?$/.test(a)?a:'',ntrp:/^\d(\.[05])?$/.test(n)&&+n>=1.5&&+n<=7?(+n).toFixed(1):'',ntrpType:/^[CS]$/.test(o.ntrpType)?o.ntrpType:''}}
 function clean(o){
   if(!o||!Array.isArray(o.players))return null;
+  const logs=a=>arr(a).filter(x=>x&&isD(x.date)).map(x=>({date:x.date,focus:num(x.focus,-1,4,0),note:str(x.note),...(isT(x.time)?{time:x.time}:{}),...kindOf(x)})).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
   return{sample:!!o.sample,since:isD(o.since)?o.since:'',players:o.players.filter(p=>p&&str(p.name)).map(p=>({
     id:okId(p.id)?p.id:uid(),name:str(p.name),age:num(p.age,3,110,''),track:PLANS[p.track]?p.track:'none',contact:str(p.contact),emails:mails(p.emails),kind:KINDS[p.kind]?p.kind:guessKind(str(p.name)),start:isD(p.start)?p.start:today(),
     duo:okId(p.duo)?p.duo:'',mate:str(p.mate),total:num(p.total,0,500,0),used:num(p.used,0,500,0),
@@ -39,7 +40,8 @@ function clean(o){
     skip:arr(p.skip).filter(isSkip),practice:arr(p.practice).filter(isD),work:arr(p.work).map(x=>str(x)).filter(Boolean),
     scores:(arr(p.scores).filter(x=>x&&isD(x.date)&&arr(x.v).length===5).map(x=>({date:x.date,v:x.v.map(n=>num(n,1,5,1))}))),
     goals:arr(p.goals).filter(x=>x&&str(x.t)).map(x=>({t:str(x.t),done:isD(x.done)?x.done:''})),
-    log:arr(p.log).filter(x=>x&&isD(x.date)).map(x=>({date:x.date,focus:num(x.focus,-1,4,0),note:str(x.note),...(isT(x.time)?{time:x.time}:{}),...kindOf(x)})).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0),
+    /* mine: lessons someone had before they started sharing a package */
+    log:logs(p.log),mine:logs(p.mine),
     /* priv and sum never go in the player's own record, because a client can open that. See cloud.js */
     priv:arr(p.priv).filter(x=>x&&isD(x.date)&&(str(x.text)||x.to)).map(x=>({id:okId(x.id)?x.id:uid(),date:x.date,text:str(x.text),...skill(x),les:!!x.les,on:!!x.on,r:okId(x.r)?x.r:''})),sum:str(p.sum),
     recaps:arr(p.recaps).filter(x=>x&&isD(x.date)).map(x=>({id:okId(x.id)?x.id:uid(),date:x.date,text:str(x.text),notes:arr(x.notes).filter(y=>y&&isD(y.date)).map(y=>({date:y.date,text:str(y.text),...skill(y)})),goals:lines(x.goals),next:lines(x.next),work:lines(x.work)})),
@@ -89,11 +91,13 @@ const P=id=>S.players.find(p=>p.id===id);
 const mates=p=>S.players.filter(q=>q.duo&&q.duo===p.id),team=p=>p&&p.duo&&P(p.duo)||p,solo=()=>S.players.filter(p=>!p.duo),people=()=>S.players.filter(p=>!mates(p).length);
 const splitName=n=>n.split(/\s*(?:,|&|\band\b)\s*/i).map(x=>x.trim()).filter(Boolean);
 const andList=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+/* each lesson once: the pair's on the pair, and what someone did before pairing up on their own page */
+const given=p=>p.duo?p.mine:p.log;
 function share(){
-  for(const p of S.players)if(p.duo){const g=P(p.duo);if(!g||g.duo||g===p){p.duo='';p.mate='';continue}
+  for(const p of S.players)if(p.duo){const g=P(p.duo);if(!g||g.duo||g===p){p.duo='';p.mate='';p.mine=[];continue}
     for(const k of['slots','extra','skip'])p[k]=JSON.parse(JSON.stringify(g[k]));
     /* old lesson notes could be about the other person, so only the dates are shared */
-    p.log=g.log.map(l=>({...l,note:''}));Object.assign(p,{total:g.total,used:g.used,kind:g.kind,start:g.start,mate:mates(g).filter(q=>q!==p).map(q=>q.name).join('|')})}
+    p.log=[...p.mine,...g.log.map(l=>({...l,note:''}))].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);Object.assign(p,{total:g.total,used:g.used,kind:g.kind,start:p.mine.length&&p.start<g.start?p.start:g.start,mate:mates(g).filter(q=>q!==p).map(q=>q.name).join('|')})}
 }
 const each=p=>{const n=p.duo?p.mate.split('|').filter(Boolean).length+1:mates(p).length;if(n<2)return'';const c=cost(p.kind,'pack'),k=shop[p.kind]?.each;
   return`<p class="dim" style="margin-top:10px">${p.duo?'Shared with '+esc(andList(p.mate.split('|'))):'Shared by '+esc(andList(mates(p).map(q=>q.name)))}. ${n===2?'Each pays half':'The cost is split '+n+' ways'}${c?', '+usd(k?c:Math.round(c/n*100)/100)+' each for '+PACK+' lessons':''}.</p>`};
@@ -263,7 +267,7 @@ function overview(){
   <section class="box today"><header><h2>Today</h2></header>${td.map(x=>`<div class="row"><span class="time">${clock(x.time)}</span><div class="main"><a href="#player-${x.p.id}"><b>${esc(x.p.name)}</b></a><small>${kindName(x)} · ${dur(x.mins)}${x.court?' · '+esc(x.court):''}</small></div>${logged(x)?tag('Done','#3fb950'):`<button class="go" data-a="log" data-id="${x.p.id}" data-d="${x.date}" data-t="${x.time}">Log lesson</button>`}</div>`).join('')||'<p class="empty">No lessons today.</p>'}
   ${nx?`<a class="row next" href="#player-${nx.p.id}"><small>Next up</small><div class="main"><b>${esc(nx.p.name)}</b> <span class="dim">${dayOf(nx.date)}, ${clock(nx.time)}</span></div></a>`:''}</section>
   ${todo.length?box('Needs an answer<span class="n">'+todo.length+'</span>',todo.slice(0,4).join('')+(todo.length>4?`<details class="more rows"><summary>Show all ${todo.length}</summary>${todo.slice(4).join('')}</details>`:'')):''}
-  <nav class="tiles" aria-label="At a glance"><a href="#schedule"><b>${wk}</b><small>Next 7 days</small></a><a href="#players"><b>${people().length}</b><small>Players</small></a><a href="#past"><b>${solo().reduce((n,p)=>n+p.log.length,0)}</b><small>Lessons given</small></a></nav>
+  <nav class="tiles" aria-label="At a glance"><a href="#schedule"><b>${wk}</b><small>Next 7 days</small></a><a href="#players"><b>${people().length}</b><small>Players</small></a><a href="#past"><b>${S.players.reduce((n,p)=>n+given(p).length,0)}</b><small>Lessons given</small></a></nav>
   </div><div class="stackd">
   ${oldBox()}${who==='coach'&&!canPay()?'<div class="sample" style="margin:0"><span>Add your Venmo or Zelle so clients get a button that opens it.</span><button data-a="shop">Set it up</button></div>':''}
   ${fold('Ready for a recap',du.map(p=>`<div class="row"><div class="main"><a href="#player-${p.id}"><b>${esc(p.name)}</b></a><small>${sinceLine(p)}</small></div><a class="btn" href="#recap-${p.id}">Recap</a></div>`))}
@@ -453,7 +457,7 @@ function schedule(){
 let pl='orange';
 /* every lesson ever logged, newest first, one fold per month */
 let hq='';
-const taught=()=>S.players.filter(p=>hq?p.id===hq:!p.duo).flatMap(p=>p.log.map(l=>({...l,p}))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:a.p.name.localeCompare(b.p.name));
+const taught=()=>S.players.filter(p=>!hq||p.id===hq).flatMap(p=>(hq?p.log:given(p)).map(l=>({...l,p}))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:a.p.name.localeCompare(b.p.name));
 function past(){
   const a=taught(),m=new Map(),now=today().slice(0,7);for(const l of a){const k=l.date.slice(0,7);m.set(k,[...(m.get(k)||[]),l])}
   return`<div class="wrap">${back('More','more')}<div class="head"><div><h1>All lessons</h1><p class="dim">${a.length?'Everything you have taught since '+nice(a[a.length-1].date,{month:'long',day:'numeric',year:'numeric'}):'Every lesson you log lands here.'}</p></div>
@@ -654,7 +658,7 @@ let pk='',pdo='';
 const picks=()=>{const hot=new Map();for(const x of [...unlogged(),...on(today()).filter(x=>!logged(x))])hot.set(x.p.id,x);
   return (pdo==='log'?solo():people()).filter(p=>p.name.toLowerCase().includes(pk.toLowerCase())).sort((a,b)=>hot.has(b.id)-hot.has(a.id)||active(b)-active(a)||a.name.localeCompare(b.name)).map(p=>{const h=hot.get(p.id);return act(esc(p.name),h?dayOf(h.date)+', '+clock(h.time):packLine(p),`type="button" data-a="picked" data-id="${p.id}" data-d="${h?h.date:today()}"`)}).join('')||empty('No player matches that.')};
 const A={
-  plus(){form('What do you want to do?','<div class="list">'+act('Log a lesson','You taught it, now save it','type="button" data-a="pick" data-do="log"')+act('Add a private note','Only you see it until you send a recap','type="button" data-a="pick" data-do="update"')+act('Book an open time','Pick from your calendar','type="button" data-a="book"')+act('Schedule a lesson','Any time, once or every week','type="button" data-a="slot"')+act('Add a new player','Name, level and package','type="button" data-a="edit"')+`<a class="row big" href="#add"><div class="main"><b>Add clients from a file</b><small>Spreadsheet or calendar</small></div></a>`+'</div>')},
+  plus(){form('What do you want to do?','<div class="list">'+act('Log a lesson','You taught it, now save it','type="button" data-a="pick" data-do="log"')+act('Add a private note','Only you see it until you send a recap','type="button" data-a="pick" data-do="update"')+act('Book an open time','Pick from your calendar','type="button" data-a="book"')+act('Schedule a lesson','Any time, once or every week','type="button" data-a="slot"')+act('Add a new player','Name, level and package','type="button" data-a="edit"')+act('Pair people up','Semi-private or group, one package or separate','type="button" data-a="pair"')+`<a class="row big" href="#add"><div class="main"><b>Add clients from a file</b><small>Spreadsheet or calendar</small></div></a>`+'</div>')},
   pick(d){if(!S.players.length)return toast('Add a player first.');pdo=d.do;pk='';form(d.do==='log'?'Who did you teach?':'Who is it for?',(S.players.length>8?'<input id="pk" type="search" placeholder="Find a name" aria-label="Find a name">':'')+`<div class="list" id="picks">${picks()}</div>`)},
   picked(d){if(pdo==='log')return A.log(d);location.hash='player-'+d.id;setTimeout(()=>{const m=$('#qm');if(m){m.scrollIntoView({block:'center'});m.focus()}},80)},
   sync(){form('Sync calendar',F('Paste your lesson list',`<textarea class="tall" name="t" required placeholder="Lessons update&#10;Lesson: every Tuesday 5pm-6pm Sam from 1/5/2027&#10;Package: Sam, 1 of 5 used"></textarea>`)+'<small>Names are matched to your players. Scores, goals and notes stay as they are.</small>','Sync',f=>sync(f.t))},
@@ -729,10 +733,25 @@ const A={
     form('Homework for '+first(p),`<input id="hwq" type="search" placeholder="Find something" aria-label="Find something"><div class="pick" id="hwpick">${hwpick()}</div>${PLANS[p.track]?`<label class="fit"><input type="checkbox" id="hwfit"><span>Only what suits ${esc(PLANS[p.track].name.toLowerCase())}</span></label>`:''}<div class="list" id="hwlist" tabindex="0" role="group" aria-label="Free resources">${hwlist()}</div>`+F('Your own tasks, one per line',`<textarea name="t" maxlength="1500" placeholder="Serve toss, 10 a day">${esc(own.join('\n'))}</textarea>`),hwsave(),f=>{
       const q=P(p.id);if(!q)return;const mine=f.t.split('\n').map(x=>x.trim()).filter(Boolean),all=[...new Set([...mine,...hw.on])];mark();q.work=[...q.work.filter(w=>all.includes(w)),...all.filter(w=>!q.work.includes(w))];save('Homework saved')})},
   hseg(d){hw.s=+d.n;$('#hwpick').innerHTML=hwpick();$('#hwlist').innerHTML=hwlist();$('#hwlist').scrollTop=0},
-  slot(d){if(!S.players.length)return toast('Add a player first.');form('Add lesson',F('Player',`<select name="p">${opt(solo().map(p=>[p.id,p.name]),team(P(d.id))?.id)}</select>`)+`<div class="two">${F('First date',`<input name="date" type="date" required value="${today()}">`)}${F('Time',`<input name="time" type="time" required value="16:00">`)}</div><div class="two">${F('Length',`<select name="mins">${opt([60,30,45,90,120].map(n=>[n,dur(n)]),60)}</select>`)}${F('Court',`<input name="court" maxlength="40" placeholder="Court 1">`)}</div>`+F('Lesson type',`<select name="k"><option value="">Their usual type</option>${opt(Object.entries(KINDS).map(([k,v])=>[k,v.name+', '+v.who]),'')}</select>`)+F('Repeats',`<select name="r"><option value="w">Every week</option><option value="o">Just once</option></select>`),'Add lesson',f=>{const p=P(f.p),s={time:f.time,mins:+f.mins,court:f.court.trim(),...kindOf({kind:f.k})},wd=at(f.date).getDay();
-      if(f.r==='w'?p.slots.some(x=>x.day===wd&&x.time===f.time):on(f.date,p).some(x=>x.time===f.time))return toast(first(p)+' already has a lesson then.');
-      mark();p.skip=p.skip.filter(x=>x!==f.date+'T'+f.time);
-      if(f.r==='w'){if(f.date<p.start)p.start=f.date;p.slots.push({day:at(f.date).getDay(),from:f.date,...s,own:true});p.skip=p.skip.filter(x=>x!==f.date)}else p.extra.push({date:f.date,...s,own:true});save('Lesson added')})},
+  /* two or more people: one shared package (see share), or separate packages and only the lesson together */
+  pair(){const l=solo().filter(p=>!mates(p).length);form('Pair people up',(l.length?`<fieldset><legend>Who</legend>${ticks(l,[],'p_')}</fieldset>`:'')+F(l.length?'Someone new? One name per line':'Names, one per line',`<textarea name="n" maxlength="400"></textarea>`)+F('Package',`<select name="how" id="how"><option value="one">They share one package</option><option value="own">Each has their own package</option></select>`)+`<div class="two" id="howmany">${F('1-hour lessons in it',`<input name="total" type="number" min="0" max="500" step="0.5" value="${PACK}">`)}${F('Lessons used',`<input name="used" type="number" min="0" max="500" step="0.5" value="0">`)}</div><small>Each person keeps their own notes, scores, goals and homework.</small>`,'Pair them up',f=>{
+      const old=Object.keys(f).filter(k=>/^p_/.test(k)).map(k=>P(k.slice(2))).filter(Boolean),fresh=[...new Set(f.n.split('\n').map(x=>x.trim()).filter(Boolean))],low=x=>x.toLowerCase();
+      if(old.length+fresh.length<2)return toast('Pick at least two people.');
+      const dup=fresh.find(n=>S.players.some(p=>low(p.name)===low(n)));if(dup)return toast(dup+' is already a player. Tick their name instead.');
+      const name=andList([...old.map(p=>p.name),...fresh]);
+      if(f.how==='one'){if(twin(name))return toast('There is already a player called '+twin(name).name+'. Open it and tap Give each their own page.');
+        const has=old.filter(p=>left(p)>0);if(has.length&&!confirm(has.map(p=>p.name+' has '+left(p)+' left on their own package.').join(' ')+' The shared package will replace it. Go on?'))return}
+      mark();const add=fresh.map(n=>clean({players:[{id:uid(),name:n,track:old[0]?.track}]}).players[0]);S.players.push(...add);const all=[...old,...add];
+      if(f.how==='own'){save(andList(all.map(first))+' are ready. Now pick their lesson time');return setTimeout(()=>A.slot({id:all[0].id,with:all.slice(1).map(p=>p.id).join(',')}),120)}
+      const g=clean({players:[{id:uid(),name,kind:all.length>2?'group':'semi',track:all[0].track,total:+f.total,used:+f.used}]}).players[0],same=(l,x)=>l.some(y=>y.day===x.day&&y.date===x.date&&y.time===x.time);
+      /* lessons already on their schedules move to the shared one */
+      for(const p of all){for(const k of['slots','extra'])for(const x of p[k])if((k==='slots'||x.date>=today())&&!same(g[k],x))g[k].push({...x});g.skip.push(...p.skip.filter(x=>!g.skip.includes(x)));p.mine=p.log;p.duo=g.id}
+      S.players.push(g);location.hash='player-'+g.id;save(andList(all.map(first))+' share a package now')})},
+  slot(d){if(!S.players.length)return toast('Add a player first.');form('Add lesson',F('Player',`<select name="p">${opt(solo().map(p=>[p.id,p.name]),team(P(d.id))?.id)}</select>`)+(solo().length>1?`<details class="with" ${d.with?'open':''}><summary>Someone else in this lesson too?</summary>${ticks(solo(),(d.with||'').split(','),'w_')}<small>It goes on each person's schedule. Each one is logged from their own package.</small></details>`:'')+`<div class="two">${F('First date',`<input name="date" type="date" required value="${today()}">`)}${F('Time',`<input name="time" type="time" required value="16:00">`)}</div><div class="two">${F('Length',`<select name="mins">${opt([60,30,45,90,120].map(n=>[n,dur(n)]),60)}</select>`)}${F('Court',`<input name="court" maxlength="40" placeholder="Court 1">`)}</div>`+F('Lesson type',`<select name="k"><option value="">Their usual type</option>${opt(Object.entries(KINDS).map(([k,v])=>[k,v.name+', '+v.who]),'')}</select>`)+F('Repeats',`<select name="r"><option value="w">Every week</option><option value="o">Just once</option></select>`),'Add lesson',f=>{const l=[...new Set([f.p,...Object.keys(f).filter(k=>/^w_/.test(k)).map(k=>k.slice(2))])].map(P).filter(Boolean),together=l.length>2?'group':l.length>1?'semi':'',s={time:f.time,mins:+f.mins,court:f.court.trim(),...kindOf({kind:f.k||together})},wd=at(f.date).getDay();
+      const busy=l.find(p=>f.r==='w'?p.slots.some(x=>x.day===wd&&x.time===f.time):on(f.date,p).some(x=>x.time===f.time));if(busy)return toast(first(busy)+' already has a lesson then.');
+      mark();for(const p of l){p.skip=p.skip.filter(x=>x!==f.date+'T'+f.time);
+        if(f.r==='w'){if(f.date<p.start)p.start=f.date;p.slots.push({day:wd,from:f.date,...s,own:true});p.skip=p.skip.filter(x=>x!==f.date)}else p.extra.push({date:f.date,...s,own:true})}
+      save(l.length>1?'Lesson added for '+andList(l.map(first)):'Lesson added')})},
   skip(d){const p=team(P(d.id)),wd=at(d.d).getDay(),week=x=>x.day===wd&&x.time===d.t,one=!p.slots.some(x=>week(x)&&d.d>=x.from);form('Cancel '+dayOf(d.d)+', '+clock(d.t)+'?',`<p>${esc(p.name)}. No lesson is taken from the package.</p>`+(one?'':F('Cancel',`<select name="r"><option value="o">Only this date</option><option value="a">Every ${DAYS[wd]} at ${clock(d.t)} from now on</option></select>`)),'Cancel lesson',f=>{mark();const q=P(p.id);q.extra=q.extra.filter(x=>x.date!==d.d||x.time!==d.t);if(f.r==='a')q.slots=q.slots.filter(x=>!week(x));else if(!one)q.skip.push(d.d+'T'+d.t);save('Lesson cancelled')})},
   ask(d){const p=P(d.id);if(who==='coach')return toast('This is a preview. '+first(p)+' uses this from their own login.');form("Can't make "+dayOf(d.d),F('Message to your coach',`<textarea name="m" maxlength="500" placeholder="A time that works better"></textarea>`),'Send request',f=>{if(who==='client'){Cloud.ask({id:uid()+uid(),pid:p.id,date:d.d,msg:f.m.trim()});return toast('Sent to '+boss)}mark();S.requests.push({id:uid(),pid:p.id,date:d.d,msg:f.m.trim()});save('Request added to the coach dashboard')})},
   shop(){const f=(k,w)=>`<input name="${k}-${w}" type="number" min="0" max="5000" step="0.01" inputmode="decimal" placeholder="Ask me" value="${cost(k,w)||''}">`;
@@ -785,12 +804,14 @@ async function restore(o){
   o=clean(o);mark();for(const p of o.players){const n=P(p.id)||match(p.name);if(n){p.id=n.id;p.emails=mails([...n.emails,...p.emails]);p.practice=[...new Set([...n.practice,...p.practice])];for(const k of['priv','recaps'])p[k]=[...n[k],...p[k].filter(x=>!n[k].some(y=>y.id===x.id))];S.players[S.players.indexOf(n)]=p}else S.players.push(p)}
   save('Brought back '+o.players.length+' players');
 }
+const ticks=(l,on,k)=>`<div class="list who2">${l.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<label class="tick"><input type="checkbox" name="${k}${p.id}" ${on.includes(p.id)?'checked':''}><span>${esc(p.name)}<small>${packLine(p)}</small></span></label>`).join('')}</div>`;
 const event_ok=m=>{const b=$('[data-a=copy]');if(b)b.textContent=m};
 document.addEventListener('click',e=>{const n=e.target.closest('#dock a,.tabs a,.brand');if(n&&n.hash===location.hash)scrollTo({top:0,behavior:'smooth'});const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a])A[b.dataset.a](b.dataset)});
 /* the summary saves itself a moment after typing stops, without redrawing under the thumb */
 let sumT;
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='sum'){const id=t.dataset.id;words2[id]=t.value;$('#seen').innerHTML=card(build(P(id)));clearTimeout(sumT);sumT=setTimeout(()=>{const p=P(id);if(!p||words2[id]===undefined)return;p.sum=words2[id].trim();if(Cloud.on){if(who==='coach')Cloud.push(S,x=>base.get(x))}else try{localStorage.setItem(KEY,JSON.stringify(S))}catch(x){}},900);return}if(t.dataset.impn!==undefined){const x=imp.items[+t.dataset.impn];x.name=t.value;t.parentNode.querySelector('small').innerHTML=facts(x);return}if(t.id==='qm'){drafts[t.dataset.id].msg=t.value}else if(t.id==='hwq'){hw.q=t.value;$('#hwlist').innerHTML=hwlist()}else if(t.id==='pk'){pk=t.value;$('#picks').innerHTML=picks()}else if(t.id==='dq'){dq=t.value;$('#dlist').innerHTML=dlist()}else if(t.id==='q'){q=t.value;$('#plist').innerHTML=plist()}else if(t.type==='range')t.parentNode.querySelector('output').textContent=t.value});
 document.addEventListener('change',async e=>{const t=e.target;
+  if(t.id==='how'){$('#howmany').hidden=t.value==='own';return}
   if(t.id==='hwfit'){hw.fit=t.checked;$('#hwlist').innerHTML=hwlist();return}
   if(t.dataset.hw){t.checked?hw.on.add(t.dataset.hw):hw.on.delete(t.dataset.hw);$('#dlg .end.main .go').textContent=hwsave();return}
   if(t.dataset.tick){const n=P(t.dataset.id)?.priv.find(x=>x.id===t.dataset.tick);if(n){n.on=t.checked;save()}return}

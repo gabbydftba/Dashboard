@@ -27,6 +27,7 @@ Real people sign in here with their Gmail. Their accounts and lesson history liv
 
 ## Two people, one package (the coach asked for this, keep it)
 - A pair like "Ann and Bo" is one player that holds the package, schedule and lesson dates. `split` gives each person a page with `duo` set to that player's id, for their own notes, scores, goals, homework, recaps and login. `share()` copies the shared parts to them on every save.
+- `pair` (Add > Pair people up) makes a pair from any players or new names. `mine` holds what someone did before pairing, and `given()` counts each lesson once.
 - Loop over `solo()` for lessons and packages, `people()` for anything personal. `S.players` has both, so using it for lessons counts them twice. `lock.js` at the root skips anyone with `duo` for the same reason.
 - Run `python3 academy/test/homework.py` and `python3 academy/test/duo.py` too before a push.
 
