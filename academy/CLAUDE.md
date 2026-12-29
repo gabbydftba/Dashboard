@@ -53,6 +53,12 @@ Real people sign in here with their Gmail. Their accounts and lesson history liv
 - `import.js` turns .xlsx, .csv, pasted rows or .ics into a list, on the device. `#add` shows the list first, and nothing is saved until the coach taps Add.
 - People already here only get what they were missing. Never let an upload replace something typed by hand.
 
+## Log, reschedule, cancel (the coach asked for this, keep it)
+- Every Log lesson button opens one form with Log it, Reschedule and Cancel on top (`three()`), so she never has to look for them.
+- Clients can't cancel or move a lesson. Can't make it only sends her a note, and she decides.
+- Run `python3 academy/test/move.py` after touching any of this.
+- `drop()` takes a lesson off. A calendar lesson also goes in `skip` with its time, so the next sync doesn't bring it back.
+
 ## Calendar sync
 - The coach's iPhone Shortcut opens `#lessons=Lessons update...`, which replaces every upcoming lesson that came from the calendar. Lessons with `own:true` were added by hand and must survive it.
 - Titles are cut down to the name with `Bring.who`, and events that aren't a person (`Bring.other`) are skipped. A first name that fits two players is reported, never guessed.

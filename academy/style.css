@@ -183,3 +183,5 @@ h1{overflow-wrap:anywhere}
 .fit{display:flex;align-items:center;gap:10px;font-weight:400}
 /* picking people */
 .who2{max-height:34dvh;overflow-y:auto}.who2 .tick{padding:8px 14px;margin:0;font-weight:400;min-height:48px;border-top:1px solid #21262d;cursor:pointer}.who2 .tick:first-child{border-top:0}.who2 small{display:block}.with>summary{padding:12px 0;color:var(--link,#58a6ff);cursor:pointer}.with>small{display:block;margin-top:8px}#howmany[hidden]{display:none}
+.three{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.three button{min-height:46px;padding:0 6px}.three [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#0d1117}
+.duo{display:flex;flex-wrap:wrap;gap:8px}.slot .duo{gap:0 6px}
