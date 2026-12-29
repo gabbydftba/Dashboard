@@ -40,9 +40,10 @@ if(!state.seeded){for(const s of clean(copy(SEED)).lists){const l=list(s.id);if(
 function save(){
   const l=list('todo');state.full=state.full.filter(d=>d!==state.day);
   if(l&&l.items.length&&l.items.every(x=>x.done))state.full.push(state.day);
-  try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}
+  try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){toast("This browser won't let me save on this device. Check that it isn't in private mode.")}
+  dispatchEvent(new Event('dash-save'));
 }
-function rollover(){if(state.day!==today()){state.day=today();const l=list('todo');if(l)l.items.forEach(x=>x.done=false);save()}}
+function rollover(){if(state.day<today()){state.day=today();const l=list('todo');if(l)l.items.forEach(x=>x.done=false);save()}}
 function streak(){
   const d=new Date();d.setHours(12,0,0,0);let n=0;
   if(!state.full.includes(stamp(d)))d.setDate(d.getDate()-1);
@@ -274,7 +275,7 @@ const grow=t=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'};
 $('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};
 $('dlg').onclose=()=>{
   const l=list(openId);if(l){l.items=l.items.filter(x=>x.t.trim());if(!l.name.trim())l.name='My list'}
-  openId=null;document.body.classList.remove('locked');$('dock').prepend($('toast'));save();render();
+  openId=null;document.body.classList.remove('locked');$('dock').prepend($('toast'));save();render();dispatchEvent(new Event('dash-closed'));
 };
 function openList(id,focusItem){
   const l=list(id);if(!l)return;openId=id;
@@ -413,7 +414,7 @@ const motion=()=>{document.body.classList.toggle('still',state.still);$('motion'
 $('motion').onclick=()=>{state.still=!state.still;motion();save()};
 let lastCols=cols();addEventListener('resize',()=>{if(cols()!==lastCols){lastCols=cols();if(!$('dlg').open)render()}});
 addEventListener('storage',e=>{if(e.key===KEY&&!$('dlg').open){const s=read();if(s){state=s;render()}}});
-const tick=()=>{if(!$('dlg').open&&state.day!==today())render()};
+const tick=()=>{if(!$('dlg').open&&state.day<today())render()};
 document.addEventListener('visibilitychange',tick);setInterval(tick,30000);
 /* Calendar sync: an iPhone Shortcut opens the site with #lessons=<lines>. The part after # never leaves the browser. */
 function syncFromLink(){
@@ -430,4 +431,6 @@ function syncFromLink(){
 addEventListener('hashchange',syncFromLink);
 readPlayers();addEventListener('academy',()=>{readPlayers();if(!$('dlg').open)render();else if(openId==='lessons'&&!$('dlg').querySelector('input')?.value)openLessons()});
 {const q=new URLSearchParams(location.search).get('theme');if(q&&THEMES[q]){state.theme=q;save()}}
+/* sync.js reads and replaces the lists through this */
+window.DASH={text:()=>JSON.stringify(state),busy:()=>$('dlg').open,say:t=>toast(t),apply:t=>{const s=clean(JSON.parse(t));if(!s)return;state=s;try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}applyTheme();motion();drawMusic();render()}};
 applyTheme();motion();render();syncFromLink();load('posts');

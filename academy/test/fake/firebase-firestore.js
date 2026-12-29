@@ -53,3 +53,4 @@ const one=k=>async(r,d)=>{commit([{k,c:r.c,id:r.id,d}])};
 export const setDoc=one('set'),updateDoc=one('update'),deleteDoc=one('delete');
 export const writeBatch=()=>{const o=[],a=k=>(r,d,x)=>o.push({k,c:r.c,id:r.id,d,m:x?.merge});return{set:a('set'),update:a('update'),delete:a('delete'),commit:async()=>commit(o)}};
 export const waitForPendingWrites=async()=>{},terminate=async()=>{},clearIndexedDbPersistence=async()=>{};
+export const runTransaction=async(d,f)=>{if(window.OFFLINE)throw Error('unavailable');const o=[];await wait();const r=await f({get:async q=>get(q),set:(r,d)=>o.push({k:'set',c:r.c,id:r.id,d})});if(o.length)commit(o);return r};
