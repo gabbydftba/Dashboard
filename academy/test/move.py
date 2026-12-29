@@ -5,14 +5,14 @@ OUT=os.environ.get('PICS')
 def pic(p,n):
     if OUT:p.wait_for_timeout(300);p.screenshot(path=OUT+'/'+n+'.png')
 def one(p,name='Mia Vale'):return P(p,name)[0]
-def tab(p,t):p.click('dialog .three button:has-text("%s")'%t);p.wait_for_timeout(150)
+def tab(p,t):p.click('dialog .todo3 button:has-text("%s")'%t);p.wait_for_timeout(150)
 def to(p,n,t,**k):
     p.fill('[name=date]',D(n));p.fill('[name=time]',t)
     for a,v in k.items():p.select_option('[name=%s]'%a,v)
     p.click('dialog .go');p.wait_for_timeout(350)
 def home(b):
     c=setup(b,{'a1':PL('Mia Vale',extra=[EX(0,'09:00',court='Court 2',mins=90)])});p=page(c,'#overview',COACH);p.wait_for_timeout(300);p.click('.go[data-a=log]');p.wait_for_timeout(200)
-    bug('Log lesson offers all three',p.locator('dialog .three button').all_inner_texts()==['Log it','Reschedule','Cancel']);pic(p,'1log')
+    bug('Log lesson offers all three',p.locator('dialog .todo3 button').all_inner_texts()==['Log it','Reschedule','Cancel']);pic(p,'1log')
     p.fill('[name=note]','good serve');tab(p,'Reschedule');pic(p,'2move');tab(p,'Log it');bug('typed notes survive a look at the others',p.input_value('[name=note]')=='good serve')
     tab(p,'Reschedule');p.click('dialog .go');p.wait_for_timeout(250);bug('asks for a new time when nothing changed',p.is_visible('dialog') and 'Pick a new' in p.inner_text('#toast'))
     to(p,2,'17:00');x=one(p);e=x['extra'];bug('moves it and keeps length and court',len(e)==1 and (e[0]['date'],e[0]['time'],e[0]['mins'],e[0]['court'],e[0].get('own'))==(D(2),'17:00',90,'Court 2',True),e)
